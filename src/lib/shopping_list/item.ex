@@ -9,6 +9,7 @@ defmodule ShoppingList.Item do
     :timestamp     # int-> vai ser hora relativa do proj
   ]
 
+  #item = ShoppingList.Item.new("Apple", 0, 5)
   def new(name, timestamp, quantity \\ 1) do
     %__MODULE__{
       id: UUID.uuid4(),
@@ -21,6 +22,7 @@ defmodule ShoppingList.Item do
   end
 
 
+  #ShoppingList.Item.update(item,%{acquired: 5} )
   def update(item, changes) do
 
     item
