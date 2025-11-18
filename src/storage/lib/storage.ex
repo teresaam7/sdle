@@ -1,6 +1,6 @@
-defmodule ShoppingList do
+defmodule Storage do
   @moduledoc """
-  Documentation for `ShoppingList`.
+  Documentation for `Storage`.
   """
 
   @doc """
@@ -8,7 +8,7 @@ defmodule ShoppingList do
 
   ## Examples
 
-      iex> ShoppingList.hello()
+      iex> Storage.hello()
       :world
 
   """
