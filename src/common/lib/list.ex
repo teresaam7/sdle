@@ -1,4 +1,7 @@
 defmodule ShoppingList.List do
+  @moduledoc """
+   Struct and functions for manipulating shopping lists.
+  """
 
   alias ShoppingList.Item
 
@@ -37,36 +40,23 @@ defmodule ShoppingList.List do
   end
 
 
-  #list = ShoppingList.List.remove_item(list, 2," * copiar o id do item*" )
-  def remove_item(list,timestamp, item_id) do
-
+  #list = ShoppingList.List.remove_item(list, 2, " * copiar o id do item*" )
+  def remove_item(list, timestamp, item_id) do
     new_items = Map.delete(list.items, item_id)
 
     %{list |
       items: new_items,
       timestamp: timestamp
     }
-
   end
 
 
-  #list = ShoppingList.List.update_item(list," * copiar o id do item*", %{acquired: 1},3)
-  def update_item(list, item_id, changes,timestamp) do
+  #list = ShoppingList.List.update_item(list, " * copiar o id do item*", %{acquired: 1}, 3)
+  def update_item(list, item_id, changes, timestamp) do
+    updated_item = Item.update(item, changes)
+    new_items = Map.put(list.items, item_id, updated_item)
 
-    case Map.get(list.items, item_id) do
-      nil ->
-        list
-
-      item ->
-        updated_item = Item.update(item, changes)
-        new_items = Map.put(list.items, item_id, updated_item)
-
-        %{list |
-          items: new_items,
-          timestamp: timestamp
-        }
-    end
-
+    %{list | items: new_items, timestamp: timestamp}
   end
 
 

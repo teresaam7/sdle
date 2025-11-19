@@ -1,4 +1,7 @@
 defmodule ShoppingList.Item do
+  @moduledoc """
+   Struct and functions for manipulating items in a shopping list.
+  """
 
   defstruct [
     :id,           # string
@@ -29,4 +32,5 @@ defmodule ShoppingList.Item do
     |> Map.merge(changes)
     |> Map.update!(:timestamp, &(&1 + 1 )) # aqui pomos um timer relativo ao projeto e nao um timer based da hora do pc. a coisa esquisita do &(&1 + 1) & funçao, &1 pega no timestamp
   end
+
 end
