@@ -53,8 +53,12 @@ defmodule ShoppingList.List do
 
   #list = ShoppingList.List.update_item(list, " * copiar o id do item*", %{acquired: 1}, 3)
   def update_item(list, item_id, changes, timestamp) do
-    updated_item = Item.update(item, changes)
-    new_items = Map.put(list.items, item_id, updated_item)
+    new_items =
+      if Map.has_key?(list.items, item_id) do
+        Map.update!(list.items, item_id, &Item.update(&1, changes))
+      else
+        list.items
+      end
 
     %{list | items: new_items, timestamp: timestamp}
   end
