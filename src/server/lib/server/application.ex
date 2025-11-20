@@ -1,11 +1,12 @@
 defmodule Server.Application do
+  @moduledoc """
+  Application supervisor for the Server module.
+  """
   use Application
   require Logger
 
   @impl true
   def start(_type, _args) do
-    servers = Application.get_env(:server, :servers, [])
-
     children = [
       {Registry, keys: :unique, name: Server.Registry},
 
