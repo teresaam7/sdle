@@ -10,6 +10,8 @@ defmodule Server.Application do
     children = [
       {Registry, keys: :unique, name: Server.Registry},
 
+      {Server.HashRingManager, [servers: [:server1, :server2, :server3, :server4, :server5]]},
+
       Supervisor.child_spec({Server, [id: :server1, port: 5001]}, id: :server1),
       Supervisor.child_spec({Server, [id: :server2, port: 5002]}, id: :server2),
       Supervisor.child_spec({Server, [id: :server3, port: 5003]}, id: :server3),

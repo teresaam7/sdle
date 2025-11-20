@@ -6,7 +6,7 @@ defmodule Server do
   Server that stores shopping lists using a hash ring for distribution and replication.
   """
 
-  defstruct [:id, :port, :data, :ring, :status, :timestamp]
+  defstruct [:id, :port, :data, :status, :timestamp]
 
   # {:ok, pid1} = Server.start_link(id: :server1, port: 5001)
   def start_link(opts) do
@@ -33,7 +33,6 @@ defmodule Server do
   def init(opts) do
     id = Keyword.fetch!(opts, :id)
     port = Keyword.fetch!(opts, :port)
-    # ring = Keyword.fetch!(opts, :ring)
 
     data = :ets.new(:storage, [:set, :protected, read_concurrency: true])
 
@@ -41,7 +40,6 @@ defmodule Server do
       id: id,
       port: port,
       data: data,
-      ring: nil, # ring removido
       status: :active,
       timestamp: 0
     }
@@ -60,19 +58,30 @@ defmodule Server do
         {:reply, {:error, :leaving}, state}
 
       :active ->
-        # primary = HashRing.get_node(state.ring, list_id)
-        # if primary == state.id do
-          # Primary: writes locally and replicates
+          primary = Server.HashRingManager.get_primary(list_id)
+
+          if primary == state.id do
+          # primary: write and replicate
           new_counter = state.timestamp + 1
           :ets.insert(state.data, {list_id, shopping_list, new_counter})
-          Logger.info("#{state.id}: PUT '#{list_id}' received and saved (timestamp=#{new_counter})")
-            new_state = %{state | timestamp: new_counter}
+
+          # get replicas from HashRingManager
+          [_me | replicas] = Server.HashRingManager.get_preference_list(list_id, 3)
+
+          Logger.info("#{state.id}: PUT '#{list_id}' (ts=#{new_counter}) → replicas: #{inspect(replicas)}")
+          Enum.each(replicas, fn replica ->
+            Task.start(fn ->
+              replicate(replica, list_id, shopping_list, state.id)
+            end)
+          end)
+
+          new_state = %{state | timestamp: new_counter}
           {:reply, {:ok, :primary}, new_state}
-        # else
-        #   # Not primary: inform the correct server
-        #   Logger.warn("#{state.id}: Received PUT for '#{list_id}', but primary is #{primary}")
-        #   {:reply, {:error, :wrong_server, primary}, state}
-        # end
+        else
+
+          Logger.warning("#{state.id}: PUT for '#{list_id}', but primary is #{primary}")
+          {:reply, {:error, :wrong_server, primary}, state}
+        end
     end
   end
 
@@ -95,7 +104,9 @@ defmodule Server do
   def handle_cast({:replicate, list_id, shopping_list, from_server}, state) do
     timestamp = state.timestamp + 1
     :ets.insert(state.data, {list_id, shopping_list, timestamp})
+
     Logger.info("#{state.id}: REPLICA '#{list_id}' (from #{from_server}) (timestamp=#{timestamp})")
+
     new_state = %{state | timestamp: timestamp}
     {:noreply, new_state}
   end

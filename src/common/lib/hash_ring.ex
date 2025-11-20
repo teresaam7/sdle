@@ -4,7 +4,7 @@ defmodule HashRing do
   """
 
   # ??
-  @virtual_nodes 150
+  @virtual_nodes 3
 
   def new(servers) do
     servers
