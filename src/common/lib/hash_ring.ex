@@ -3,7 +3,6 @@ defmodule HashRing do
   Consistent Hash Ring implementation with virtual nodes.
   """
 
-  # ??
   @virtual_nodes 3
 
   def new(servers) do
