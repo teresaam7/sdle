@@ -39,7 +39,7 @@ defmodule ShoppingList.ListCRDT do
   end
 
 
-  #list = ShoppingList.ListCRDT.remove_item(list, 1, "id do item" )
+  #list = ShoppingList.ListCRDT.remove_item(list, 2, "id do item" )
   def remove_item(list, timestamp, item_id) do
     %{list |
       items: Map.delete(list.items, item_id),
@@ -56,12 +56,57 @@ defmodule ShoppingList.ListCRDT do
   end
 
 
-  #def update_name(list, new_name, timestamp) do
-  #end
+  #list = ShoppingList.ListCRDT.update_name(list, "Weekly Groceries", 3)
+  def update_name(list, new_name, timestamp) do
+    %{list |
+      name_lww: LWWRegister.new(new_name, timestamp),
+      timestamp: timestamp
+    }
+  end
+
+
+
+  #list1 = ShoppingList.ListCRDT.new("Lista Fixe", 1)
+  #list2 = ShoppingList.ListCRDT.new("Lista Menos Fixe", 0)
+  #merged = ShoppingList.ListCRDT.merge(list1, list2)
+  #for now só testa mudanças ao nome pq so temos o lww implementado
+
+  def merge(list1, list2) do
+    merged_name = LWWRegister.merge(list1.name_lww, list2.name_lww)
+
+    merged_tombstone = MapSet.union(list1.tombstone, list2.tombstone)
+
+    merged_items = Map.merge(list1.items, list2.items, fn _key, item1, item2 ->
+      merge_items(item1, item2)end)
+
+    merged_items = Map.reject(merged_items, fn {item_id, _item} ->
+      MapSet.member?(merged_tombstone, item_id)
+
+
+    end)
+
+    merged_timestamp = max(list1.timestamp, list2.timestamp)
+
+    %__MODULE__{
+      id: list1.id,
+      name_lww: merged_name,
+      items: merged_items,
+      tombstone: merged_tombstone,
+      timestamp: merged_timestamp
+    }
+  end
+
+  # PLACEHOLDER FOR ITEM MERGE FALTA ADICIONAR AS CENAS RELATEDS AOS OUTROS CRDTS
+  defp merge_items(item1, item2) do
+    merged_name = LWWRegister.merge(item1.name_lww, item2.name_lww)
+
+    %{item1 |
+      name_lww: merged_name
+      # quantity_pn, acquired_pn, checked_ew will be merged once those CRDTs are implemented
+    }
+  end
+
 
   #def update_item(list, item_id, changes, timestamp) do
-  #end
-
-  #def merge(list1, list2) do
   #end
 end
