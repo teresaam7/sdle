@@ -66,10 +66,14 @@ defmodule ShoppingList.ListCRDT do
 
 
 
-  #list1 = ShoppingList.ListCRDT.new("Lista Fixe", 1)
-  #list2 = ShoppingList.ListCRDT.new("Lista Menos Fixe", 0)
+  #list1 = ShoppingList.ListCRDT.new("Lista Fixe", 0)
+  #list1 = ShoppingList.ListCRDT.add_item(list1, "Milk", 1, 2)
+  #list1 = ShoppingList.ListCRDT.add_item(list1, "Banana", 2, 6)
+  #list2 = ShoppingList.ListCRDT.remove_item(list1, 1, "id da banana" )
+  #list2 = ShoppingList.ListCRDT.update_name(list2, "Lista Menos Fixe", 2)
+
   #merged = ShoppingList.ListCRDT.merge(list1, list2)
-  #for now só testa mudanças ao nome pq so temos o lww implementado
+  #isto testa o tumbstone lww e update name
 
   def merge(list1, list2) do
     merged_name = LWWRegister.merge(list1.name_lww, list2.name_lww)
@@ -81,8 +85,6 @@ defmodule ShoppingList.ListCRDT do
 
     merged_items = Map.reject(merged_items, fn {item_id, _item} ->
       MapSet.member?(merged_tombstone, item_id)
-
-
     end)
 
     merged_timestamp = max(list1.timestamp, list2.timestamp)
