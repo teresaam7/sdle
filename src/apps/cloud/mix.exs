@@ -26,6 +26,10 @@ defmodule Cloud.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
+      {:client, in_umbrella: true},
+      {:shop_list_core, in_umbrella: true},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:postgrex, "~> 0.17"}
       # {:dep_from_hexpm, "~> 0.3.0"},
       # {:dep_from_git, git: "https://github.com/elixir-lang/my_dep.git", tag: "0.1.0"},
       # {:sibling_app_in_umbrella, in_umbrella: true}

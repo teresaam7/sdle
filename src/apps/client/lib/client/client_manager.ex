@@ -1,4 +1,4 @@
-defmodule Client do
+defmodule ClientManager do
   alias Item
   alias ShoppingList.List
 
