@@ -1,6 +1,6 @@
 defmodule ClientManager do
   alias Item
-  alias ShoppingList.ListCRDT
+  alias ShopListCore.ListCRDT
 
   def create_list(name, timestamp) do
       ListCRDT.new(name, timestamp)

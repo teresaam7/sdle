@@ -1,11 +1,11 @@
-defmodule ShoppingList.ItemCRDT do
+defmodule ShopListCore.ItemCRDT do
   @moduledoc """
   Item with CRDT metadata for conflict resolution.
   """
 
-  alias ShoppingList.LWWRegister
-  # alias ShoppingList.PNCounter  #descomentar estes quando impleenntados
-  # alias ShoppingList.EWFlag
+  alias ShopListCore.LWWRegister
+  alias ShopListCore.PNCounter
+  # alias ShopListCore.EWFlag     #descomentar estes quando impleenntados
 
   defstruct [
     :id,
@@ -16,13 +16,13 @@ defmodule ShoppingList.ItemCRDT do
   ]
 
 
-  def new(name, timestamp, quantity \\ 1) do
+  def new(name, timestamp, client_id, quantity \\ 1) do
     %__MODULE__{
       id: UUID.uuid4(),
       name_lww: LWWRegister.new(name, timestamp),
-      quantity_pn: :placeholder_pn_counter,  # trocar quando tiver criado
-      acquired_pn: :placeholder_pn_counter,  # ^
-      checked_ew: :placeholder_ew_flag       # ^
+      quantity_pn: PNCounter.new() |> PNCounter.increment(client_id, quantity),
+      acquired_pn: PNCounter.new(),
+      checked_ew: :placeholder_ew_flag       # trocar quando tiver criado
     }
   end
 end

@@ -1,10 +1,10 @@
-defmodule ShoppingList.ListCRDT do
+defmodule ShopListCore.ListCRDT do
   @moduledoc """
   Shopping List with CRDT support for conflict resolution.
   """
 
-  alias ShoppingList.ItemCRDT
-  alias ShoppingList.LWWRegister
+  alias ShopListCore.ItemCRDT
+  alias ShopListCore.LWWRegister
 
   defstruct [
     :id,
@@ -15,7 +15,7 @@ defmodule ShoppingList.ListCRDT do
   ]
 
 
-  #list = ShoppingList.ListCRDT.new("Lista Fixe", 0)
+  #list = ShopListCore.ListCRDT.new("Lista Fixe", 0)
   def new(name, timestamp) do
     %__MODULE__{
       id: UUID.uuid4(),
@@ -27,7 +27,7 @@ defmodule ShoppingList.ListCRDT do
   end
 
 
-  #list = ShoppingList.ListCRDT.add_item(list, "Milk", 1, 2)
+  #list = ShopListCore.ListCRDT.add_item(list, "Milk", 1, 2)
   def add_item(list, item_name, timestamp, quantity \\ 1) do
     item = ItemCRDT.new(item_name, timestamp, quantity)
 
@@ -39,7 +39,7 @@ defmodule ShoppingList.ListCRDT do
   end
 
 
-  #list = ShoppingList.ListCRDT.remove_item(list, 2, "id do item" )
+  #list = ShopListCore.ListCRDT.remove_item(list, 2, "id do item" )
   def remove_item(list, timestamp, item_id) do
     %{list |
       items: Map.delete(list.items, item_id),
@@ -48,7 +48,7 @@ defmodule ShoppingList.ListCRDT do
     }
   end
 
-  #list = ShoppingList.ListCRDT.get_items(list)
+  #list = ShopListCore.ListCRDT.get_items(list)
   def get_items(list) do
     list.items
     |> Map.values()
@@ -56,7 +56,7 @@ defmodule ShoppingList.ListCRDT do
   end
 
 
-  #list = ShoppingList.ListCRDT.update_name(list, "Weekly Groceries", 3)
+  #list = ShopListCore.ListCRDT.update_name(list, "Weekly Groceries", 3)
   def update_name(list, new_name, timestamp) do
     %{list |
       name_lww: LWWRegister.new(new_name, timestamp),
@@ -66,13 +66,13 @@ defmodule ShoppingList.ListCRDT do
 
 
 
-  #list1 = ShoppingList.ListCRDT.new("Lista Fixe", 0)
-  #list1 = ShoppingList.ListCRDT.add_item(list1, "Milk", 1, 2)
-  #list1 = ShoppingList.ListCRDT.add_item(list1, "Banana", 2, 6)
-  #list2 = ShoppingList.ListCRDT.remove_item(list1, 1, "id da banana" )
-  #list2 = ShoppingList.ListCRDT.update_name(list2, "Lista Menos Fixe", 2)
+  #list1 = ShopListCore.ListCRDT.new("Lista Fixe", 0)
+  #list1 = ShopListCore.ListCRDT.add_item(list1, "Milk", 1, 2)
+  #list1 = ShopListCore.ListCRDT.add_item(list1, "Banana", 2, 6)
+  #list2 = ShopListCore.ListCRDT.remove_item(list1, 1, "id da banana" )
+  #list2 = ShopListCore.ListCRDT.update_name(list2, "Lista Menos Fixe", 2)
 
-  #merged = ShoppingList.ListCRDT.merge(list1, list2)
+  #merged = ShopListCore.ListCRDT.merge(list1, list2)
   #isto testa o tumbstone lww e update name
 
   def merge(list1, list2) do
@@ -101,10 +101,14 @@ defmodule ShoppingList.ListCRDT do
   # PLACEHOLDER FOR ITEM MERGE FALTA ADICIONAR AS CENAS RELATEDS AOS OUTROS CRDTS
   defp merge_items(item1, item2) do
     merged_name = LWWRegister.merge(item1.name_lww, item2.name_lww)
+    merged_quantity = PNCounter.merge(item1.quantity_pn, item2.quantity_pn)
+    merged_acquired = PNCounter.merge(item1.acquired_pn, item2.acquired_pn)
 
-    %{item1 |
-      name_lww: merged_name
-      # quantity_pn, acquired_pn, checked_ew will be merged once those CRDTs are implemented
+    %ItemCRDT {
+      name_lww: merged_name,
+      quantity_pn: merged_quantity,
+      acquired_pn: merged_acquired,
+      #  checked_ew will be merged once those CRDTs are implemented
     }
   end
 

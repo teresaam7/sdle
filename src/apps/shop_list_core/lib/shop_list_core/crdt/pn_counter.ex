@@ -1,4 +1,4 @@
-defmodule PNCounter do
+defmodule ShopListCore.PNCounter do
   @moduledoc """
   Positive-Negative Counter CRDT implementation.
   It uses two G-Counters: one for increments (P) and one for decrements (N).
@@ -11,13 +11,13 @@ defmodule PNCounter do
   }
 
   defstruct [
-    :p,         # map: positive increments per client %{client_id => count}
-    :n          # map: negative decrements per client %{client_id => count}
+    :p,         # map: num of increments per client %{client_id => count}
+    :n          # map: num of decrements per client %{client_id => count}
   ]
 
   @doc """
   Creates a new PN-Counter with empty P and N counters.
-  iex> counter = PNCounter.new()
+  iex> counter = ShopListCore.PNCounter.new()
   """
   def new do
     %__MODULE__{
@@ -29,7 +29,7 @@ defmodule PNCounter do
 
   @doc """
   Increments the counter by the given amount or default 1 for a specific client.
-  iex> counter = PNCounter.increment(counter, :client1, 5)
+  iex> counter = ShopListCore.PNCounter.increment(counter, :client1, 5)
   """
   def increment(counter, client_id, amount \\ 1)
 
@@ -41,7 +41,7 @@ defmodule PNCounter do
 
   @doc """
   Decrements the counter by the given amount or default 1 for a specific client.
-  iex> counter = PNCounter.decrement(counter, :client1, 3)
+  iex> counter = ShopListCore.PNCounter.decrement(counter, :client1, 3)
   """
   def decrement(counter, client_id, amount \\ 1)
 
@@ -53,7 +53,7 @@ defmodule PNCounter do
   @doc """
   Returns the current value of the counter.
   The value is calculated as: sum(P) - sum(N).
-  iex> PNCounter.value(counter)
+  iex> ShopListCore.PNCounter.value(counter)
   """
   def value(%__MODULE__{p: p, n: n}) do
     p_sum = Enum.reduce(p, 0, fn {_client, count}, acc -> acc + count end)
@@ -64,10 +64,10 @@ defmodule PNCounter do
 
   @doc """
   Merges two PN-Counters by taking the maximum value for each client.
-  iex> c1 = PNCounter.new() |> PNCounter.increment(:device1, 2)
-  iex> c2 = c1 |> PNCounter.increment(:device1, 3)
-  iex> merged = PNCounter.merge(c1, c2)
-  iex> PNCounter.value(merged)
+  iex> c1 = ShopListCore.PNCounter.new() |> ShopListCore.PNCounter.increment(:device1, 2)
+  iex> c2 = c1 |> ShopListCore.PNCounter.increment(:device1, 3)
+  iex> merged = ShopListCore.PNCounter.merge(c1, c2)
+  iex> ShopListCore.PNCounter.value(merged)
   """
   def merge(%__MODULE__{p: p1, n: n1}, %__MODULE__{p: p2, n: n2}) do
     merged_p = merge_gcounters(p1, p2)
