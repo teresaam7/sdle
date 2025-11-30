@@ -1,11 +1,14 @@
-# ~/Documents/sdle/g07/src/server/lib/server/hash_ring_manager.ex
-defmodule Server.HashRingManager do
-  use GenServer
-  require Logger
 
+defmodule Cloud.HashRingManager do
   @moduledoc """
   Hash Ring Manager for consistent hashing and server management.
   """
+
+  use GenServer
+  require Logger
+
+  alias Cloud.HashRing
+
 
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)

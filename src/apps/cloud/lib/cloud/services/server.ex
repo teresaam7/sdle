@@ -1,14 +1,14 @@
-defmodule Server do
-  use GenServer
-  require Logger
-
+defmodule Cloud.Server do
   @moduledoc """
   Server that stores shopping lists using a hash ring for distribution and replication.
   """
 
+  use GenServer
+  require Logger
+
   defstruct [:id, :port, :data, :status, :timestamp]
 
-  # {:ok, pid1} = Server.start_link(id: :server1, port: 5001)
+  # {:ok, pid1} = Cloud.Server.start_link(id: :server1, port: 5001)
   def start_link(opts) do
     id = Keyword.fetch!(opts, :id)
     GenServer.start_link(__MODULE__, opts, name: via(id))
@@ -27,6 +27,7 @@ defmodule Server do
   def replicate(server_id, list_id, shopping_list, from_server) do
     GenServer.cast(via(server_id), {:replicate, list_id, shopping_list, from_server})
   end
+
 
   # server callbacks
   @impl true
@@ -58,7 +59,7 @@ defmodule Server do
         {:reply, {:error, :leaving}, state}
 
       :active ->
-          primary = Server.HashRingManager.get_primary(list_id)
+          primary = Cloud.HashRingManager.get_primary(list_id)
 
           if primary == state.id do
           # primary: write and replicate
@@ -66,7 +67,7 @@ defmodule Server do
           :ets.insert(state.data, {list_id, shopping_list, new_counter})
 
           # get replicas from HashRingManager
-          [_me | replicas] = Server.HashRingManager.get_preference_list(list_id, 3)
+          [_me | replicas] = Cloud.HashRingManager.get_preference_list(list_id, 3)
 
           Logger.info("#{state.id}: PUT '#{list_id}' (ts=#{new_counter}) → replicas: #{inspect(replicas)}")
           Enum.each(replicas, fn replica ->

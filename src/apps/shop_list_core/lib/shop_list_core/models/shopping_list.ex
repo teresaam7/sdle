@@ -5,6 +5,7 @@ defmodule ShopListCore.ListCRDT do
 
   alias ShopListCore.ItemCRDT
   alias ShopListCore.LWWRegister
+  alias ShopListCore.PNCounter
 
   defstruct [
     :id,

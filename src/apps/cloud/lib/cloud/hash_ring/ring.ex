@@ -1,4 +1,4 @@
-defmodule HashRing do
+defmodule Cloud.HashRing do
   @moduledoc """
   Consistent Hash Ring implementation with virtual nodes.
   """
