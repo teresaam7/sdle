@@ -17,13 +17,13 @@ defmodule ShopListCore.ListCRDT do
 
 
   #list = ShopListCore.ListCRDT.new("Lista Fixe", 0)
-  def new(name, timestamp) do
+  def new(id, name) do
     %__MODULE__{
-      id: UUID.uuid4(),
-      name_lww: LWWRegister.new(name, timestamp),
+      id: id,
+      name_lww: LWWRegister.new(name, 0),
       items: %{},
       tombstone: MapSet.new(),
-      timestamp: timestamp
+      timestamp: 0
     }
   end
 

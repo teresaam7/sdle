@@ -6,6 +6,8 @@ defmodule Cloud.Server do
   use GenServer
   require Logger
 
+  alias ShopListCore.ListCRDT
+
   defstruct [:id, :port, :data, :status, :timestamp]
 
   # {:ok, pid1} = Cloud.Server.start_link(id: :server1, port: 5001)
@@ -15,6 +17,10 @@ defmodule Cloud.Server do
   end
 
   defp via(id), do: {:via, Registry, {Server.Registry, id}}
+
+  def create_list(server_id, list_id, metadata) do
+    GenServer.call(via(server_id), {:create_list, list_id, metadata}, 10_000)
+  end
 
   def put(server_id, list_id, shopping_list) do
     GenServer.call(via(server_id), {:put, list_id, shopping_list}, 10_000)
@@ -48,6 +54,48 @@ defmodule Cloud.Server do
     Logger.info("Server #{id} started at port #{port}")
     {:ok, state}
   end
+
+
+  @impl true
+  def handle_call({:create_list, list_id, metadata}, _from, state) do
+    case state.status do
+      :joining ->
+        {:reply, {:error, :joining}, state}
+
+      :leaving ->
+        {:reply, {:error, :leaving}, state}
+
+      :active ->
+        primary = Cloud.HashRingManager.get_primary(list_id)
+
+        if primary == state.id do
+          case :ets.lookup(state.data, list_id) do
+            [{^list_id, _existing}] ->
+              {:reply, {:error, :already_exists}, state}
+
+            [] ->
+              new_list = ListCRDT.new(list_id, metadata.name)
+              :ets.insert(state.data, {list_id, new_list})
+
+              [_me | replicas] = Cloud.HashRingManager.get_preference_list(list_id, 3)
+
+              Enum.each(replicas, fn replica ->
+                Task.start(fn -> replicate(replica, list_id, new_list, state.id) end)
+              end)
+
+              Logger.info("#{state.id}: CREATE '#{list_id}' → replicas: #{inspect(replicas)}")
+
+              {:reply, {:ok, new_list}, state}
+          end
+        else
+          {:reply, {:error, :wrong_server, primary}, state}
+        end
+
+      _ ->
+        {:reply, {:error, state.status}, state}
+    end
+  end
+
 
   @impl true
   def handle_call({:put, list_id, shopping_list}, _from, state) do
