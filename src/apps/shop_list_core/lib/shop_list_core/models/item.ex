@@ -16,10 +16,10 @@ defmodule ShopListCore.ItemCRDT do
   ]
 
 
-  def new(name, timestamp, client_id, quantity \\ 1) do
+  def new(name, quantity, client_id) do
     %__MODULE__{
       id: UUID.uuid4(),
-      name_lww: LWWRegister.new(name, timestamp),
+      name_lww: LWWRegister.new(name, 0),
       quantity_pn: PNCounter.new() |> PNCounter.increment(client_id, quantity),
       acquired_pn: PNCounter.new(),
       checked_ew: :placeholder_ew_flag       # trocar quando tiver criado

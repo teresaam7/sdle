@@ -26,7 +26,6 @@ defmodule Cloud.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:client, in_umbrella: true},
       {:shop_list_core, in_umbrella: true},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:postgrex, "~> 0.17"}
