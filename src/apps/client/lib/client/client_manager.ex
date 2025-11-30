@@ -51,21 +51,19 @@ defmodule Client.Manager do
     end
   end
 
+
+  # Auxiliar functions to check
   def get_list(list_id) do
     primary = Cloud.HashRingManager.get_primary(list_id)
 
     case Cloud.Server.get(primary, list_id) do
-      {:ok, shopping_list, _timestamp} ->
-        Logger.info("List '#{list_id}' retrieved.")
+      {:ok, shopping_list} ->
+        #Logger.info("List '#{list_id}' retrieved.")
         {:ok, shopping_list}
 
       {:error, :not_found} ->
-        Logger.error("List '#{list_id}' not found.")
+        #Logger.error("List '#{list_id}' not found.")
         {:error, :not_found}
-
-      error ->
-        Logger.error("Failed to get list: #{inspect(error)}.")
-        error
     end
   end
 
@@ -89,10 +87,10 @@ defmodule Client.Manager do
           end)
         end
 
-        {:ok, crdt}
+        {:ok, crdt}   # Or just {:ok} if we don't want to see the raw shopping_list
 
       {:error, reason} ->
-        IO.puts("\n❌ Error: #{inspect(reason)}")
+        IO.puts("\nError: #{inspect(reason)}")
         {:error, reason}
     end
   end

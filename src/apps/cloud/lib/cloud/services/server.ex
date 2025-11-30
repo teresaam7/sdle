@@ -8,7 +8,7 @@ defmodule Cloud.Server do
 
   alias ShopListCore.ListCRDT
 
-  defstruct [:id, :port, :data, :status, :timestamp]
+  defstruct [:id, :port, :data, :status]
 
   # {:ok, pid1} = Cloud.Server.start_link(id: :server1, port: 5001)
   def start_link(opts) do
@@ -47,8 +47,7 @@ defmodule Cloud.Server do
       id: id,
       port: port,
       data: data,
-      status: :active,
-      timestamp: 0
+      status: :active
     }
 
     Logger.info("Server #{id} started at port #{port}")
@@ -157,13 +156,10 @@ defmodule Cloud.Server do
 
   @impl true
   def handle_cast({:replicate, list_id, shopping_list, from_server}, state) do
-    timestamp = state.timestamp + 1
-    :ets.insert(state.data, {list_id, shopping_list, timestamp})
+    :ets.insert(state.data, {list_id, shopping_list})
 
-    Logger.info("#{state.id}: REPLICA '#{list_id}' (from #{from_server}) (timestamp=#{timestamp})")
-
-    new_state = %{state | timestamp: timestamp}
-    {:noreply, new_state}
+    Logger.info("#{state.id}: REPLICA '#{list_id}' (from #{from_server})")
+    {:noreply, state}
   end
 
   @impl true
