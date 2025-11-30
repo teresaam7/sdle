@@ -177,10 +177,10 @@ defmodule Cloud.Server do
         ListCRDT.add_item(list, item_data, replica_id)
 
       {:remove_item, item_id} ->
-        ListCRDT.remove_item(list, item_id, replica_id)
+        ListCRDT.remove_item(list, item_id)
 
-      #{:update_item, item_data} ->
-      #  ListCRDT.update_item(list, item_id, updates, replica_id)
+      {:update_item, item_id, item_data} ->
+        ListCRDT.update_item(list, item_id, item_data, replica_id)
 
       #{:check_item, item_id} ->
       #  ListCRDT.check_item(list, item_id, replica_id)

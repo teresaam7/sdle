@@ -60,7 +60,21 @@ defmodule Client.Manager do
   end
 
 
-  # Auxiliar functions to check
+  def update_item(list_id, item_id, opts \\ []) do
+    item_data =
+      opts
+      |> Keyword.take([:item_name, :client_id, :incremented_quantity, :decremented_quantity, :incremented_acquired, :decremented_acquired])
+      |> Enum.into(%{})
+
+    operation = {:update_item, item_id, item_data}
+
+    primary = Cloud.HashRingManager.get_primary(list_id)
+
+    Cloud.Server.put(primary, list_id, operation)
+  end
+
+
+  # Auxiliar functions to see the shopping list
   def get_list(list_id) do
     primary = Cloud.HashRingManager.get_primary(list_id)
 
