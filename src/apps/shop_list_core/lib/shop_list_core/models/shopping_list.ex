@@ -44,11 +44,11 @@ defmodule ShopListCore.ListCRDT do
 
 
   #list = ShopListCore.ListCRDT.remove_item(list, 2, "id do item" )
-  def remove_item(list, timestamp, item_id) do
+  def remove_item(list, item_id, replica_id) do
     %{list |
       items: Map.delete(list.items, item_id),
       tombstone: MapSet.put(list.tombstone, item_id),
-      timestamp: timestamp
+      timestamp: list.timestamp + 1
     }
   end
 

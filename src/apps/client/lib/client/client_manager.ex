@@ -52,6 +52,14 @@ defmodule Client.Manager do
   end
 
 
+  def remove_item(list_id, item_id) do
+    primary = Cloud.HashRingManager.get_primary(list_id)
+    operation = {:remove_item, item_id}
+
+    Cloud.Server.put(primary, list_id, operation)
+  end
+
+
   # Auxiliar functions to check
   def get_list(list_id) do
     primary = Cloud.HashRingManager.get_primary(list_id)

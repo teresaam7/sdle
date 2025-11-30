@@ -40,7 +40,6 @@ defmodule Cloud.Server do
   def init(opts) do
     id = Keyword.fetch!(opts, :id)
     port = Keyword.fetch!(opts, :port)
-
     data = :ets.new(:storage, [:set, :protected, read_concurrency: true])
 
     state = %__MODULE__{
@@ -83,7 +82,6 @@ defmodule Cloud.Server do
               end)
 
               Logger.info("#{state.id}: CREATE '#{list_id}' → replicas: #{inspect(replicas)}")
-
               {:reply, {:ok, new_list}, state}
           end
         else
@@ -139,6 +137,7 @@ defmodule Cloud.Server do
     end
   end
 
+
   @impl true
   def handle_call({:get, list_id}, _from, state) do
     result = case :ets.lookup(state.data, list_id) do
@@ -153,6 +152,7 @@ defmodule Cloud.Server do
 
     {:reply, result, state}
   end
+
 
   @impl true
   def handle_cast({:replicate, list_id, shopping_list, from_server}, state) do
@@ -175,6 +175,22 @@ defmodule Cloud.Server do
     case operation do
       {:add_item, item_data} ->
         ListCRDT.add_item(list, item_data, replica_id)
+
+      {:remove_item, item_id} ->
+        ListCRDT.remove_item(list, item_id, replica_id)
+
+      #{:update_item, item_data} ->
+      #  ListCRDT.update_item(list, item_id, updates, replica_id)
+
+      #{:check_item, item_id} ->
+      #  ListCRDT.check_item(list, item_id, replica_id)
+
+      #{:uncheck_item, item_id} ->
+      #  ListCRDT.uncheck_item(list, item_id, replica_id)
+
+      # Direct merge (used on replication)
+      #{:merge, other_list} ->
+      #  ListCRDT.merge(list, other_list)
     end
   end
 end
