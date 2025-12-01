@@ -25,6 +25,8 @@ defmodule Cloud.GossipManager do
 
   defp via(node_id), do: {:via, Registry, {Cloud.Registry, {:gossip_manager, node_id}}}
 
+
+  # Cloud.GossipManager.get_members(:server1)
   def get_members(node_id) do
     GenServer.call(via(node_id), :get_members)
   end
@@ -126,7 +128,7 @@ defmodule Cloud.GossipManager do
     targets = Dissemination.gossip_to_random_peers(state.node_id, state.membership)
 
     if length(targets) > 0 do
-      Logger.debug("#{state.node_id}: Gossiped to #{inspect(targets)}")
+      #Logger.debug("#{state.node_id}: Gossiped to #{inspect(targets)}")             #this debug is nice but adds clutter but tells us when the servers gossiped
     end
 
     schedule_gossip(state.gossip_interval)
