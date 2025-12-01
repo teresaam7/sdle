@@ -1,4 +1,4 @@
-defmodule ShoppingList.LWWRegister do
+defmodule ShopListCore.LWWRegister do
   @moduledoc """
   Last-Write-Wins Register CRDT.
   Stores a value with a timestamp for conflict resolution.

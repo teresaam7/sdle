@@ -1,54 +1,75 @@
-defmodule ShoppingList.ListCRDT do
+defmodule ShopListCore.ListCRDT do
   @moduledoc """
   Shopping List with CRDT support for conflict resolution.
   """
 
-  alias ShoppingList.ItemCRDT
-  alias ShoppingList.LWWRegister
+  require Logger
+
+  alias ShopListCore.ItemCRDT
+  alias ShopListCore.LWWRegister
+  alias ShopListCore.PNCounter
 
   defstruct [
     :id,
     :name_lww,     # LWWRegister for name
     :items,
     :tombstone,    # MapSet of deleted item_ids
-    :timestamp     # last modified timestamp
+    :timestamp,     # last modified timestamp
+    :replica_id    # Server id
   ]
 
 
-  #list = ShoppingList.ListCRDT.new("Lista Fixe", 0)
-  def new(name, timestamp) do
+  def new(id, name, replica_id) do
     %__MODULE__{
-      id: UUID.uuid4(),
-      name_lww: LWWRegister.new(name, timestamp),
+      id: id,
+      name_lww: LWWRegister.new(name, 0),
       items: %{},
       tombstone: MapSet.new(),
-      timestamp: timestamp
+      timestamp: 0,
+      replica_id: replica_id
     }
   end
 
 
-  #list = ShoppingList.ListCRDT.add_item(list, "Milk", 1, 2)
-  def add_item(list, item_name, timestamp, quantity \\ 1) do
-    item = ItemCRDT.new(item_name, timestamp, quantity)
+  def add_item(list, item_data, replica_id) do
+    item = ItemCRDT.new(item_data.name, item_data.quantity, item_data.client_id)
 
     %{list |
       items: Map.put(list.items, item.id, item),
       tombstone: MapSet.delete(list.tombstone, item.id),
-      timestamp: timestamp
+      timestamp: list.timestamp + 1,
+      replica_id: replica_id
     }
   end
 
-
-  #list = ShoppingList.ListCRDT.remove_item(list, 2, "id do item" )
-  def remove_item(list, timestamp, item_id) do
+  def remove_item(list, item_id) do
     %{list |
       items: Map.delete(list.items, item_id),
       tombstone: MapSet.put(list.tombstone, item_id),
-      timestamp: timestamp
+      timestamp: list.timestamp + 1
     }
   end
 
-  #list = ShoppingList.ListCRDT.get_items(list)
+  def update_item(list, item_id, item_data, replica_id) do
+    case Map.get(list.items, item_id) do
+      nil ->
+        Logger.warning("Item #{item_id} not found")
+        list
+
+      item ->
+        updated_item = ItemCRDT.update(item, item_data)
+        new_items = Map.put(list.items, item_id, updated_item)
+
+        %{list |
+          items: new_items,
+          timestamp: list.timestamp + 1,
+          replica_id: replica_id
+        }
+    end
+  end
+
+
+  #list = ShopListCore.ListCRDT.get_items(list)
   def get_items(list) do
     list.items
     |> Map.values()
@@ -56,7 +77,7 @@ defmodule ShoppingList.ListCRDT do
   end
 
 
-  #list = ShoppingList.ListCRDT.update_name(list, "Weekly Groceries", 3)
+  #list = ShopListCore.ListCRDT.update_name(list, "Weekly Groceries", 3)
   def update_name(list, new_name, timestamp) do
     %{list |
       name_lww: LWWRegister.new(new_name, timestamp),
@@ -66,13 +87,13 @@ defmodule ShoppingList.ListCRDT do
 
 
 
-  #list1 = ShoppingList.ListCRDT.new("Lista Fixe", 0)
-  #list1 = ShoppingList.ListCRDT.add_item(list1, "Milk", 1, 2)
-  #list1 = ShoppingList.ListCRDT.add_item(list1, "Banana", 2, 6)
-  #list2 = ShoppingList.ListCRDT.remove_item(list1, 1, "id da banana" )
-  #list2 = ShoppingList.ListCRDT.update_name(list2, "Lista Menos Fixe", 2)
+  #list1 = ShopListCore.ListCRDT.new("Lista Fixe", 0)
+  #list1 = ShopListCore.ListCRDT.add_item(list1, "Milk", 1, 2)
+  #list1 = ShopListCore.ListCRDT.add_item(list1, "Banana", 2, 6)
+  #list2 = ShopListCore.ListCRDT.remove_item(list1, 1, "id da banana" )
+  #list2 = ShopListCore.ListCRDT.update_name(list2, "Lista Menos Fixe", 2)
 
-  #merged = ShoppingList.ListCRDT.merge(list1, list2)
+  #merged = ShopListCore.ListCRDT.merge(list1, list2)
   #isto testa o tumbstone lww e update name
 
   def merge(list1, list2) do
@@ -101,10 +122,14 @@ defmodule ShoppingList.ListCRDT do
   # PLACEHOLDER FOR ITEM MERGE FALTA ADICIONAR AS CENAS RELATEDS AOS OUTROS CRDTS
   defp merge_items(item1, item2) do
     merged_name = LWWRegister.merge(item1.name_lww, item2.name_lww)
+    merged_quantity = PNCounter.merge(item1.quantity_pn, item2.quantity_pn)
+    merged_acquired = PNCounter.merge(item1.acquired_pn, item2.acquired_pn)
 
-    %{item1 |
-      name_lww: merged_name
-      # quantity_pn, acquired_pn, checked_ew will be merged once those CRDTs are implemented
+    %ItemCRDT {
+      name_lww: merged_name,
+      quantity_pn: merged_quantity,
+      acquired_pn: merged_acquired,
+      #  checked_ew will be merged once those CRDTs are implemented
     }
   end
 

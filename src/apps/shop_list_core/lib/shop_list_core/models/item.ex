@@ -1,11 +1,11 @@
-defmodule ShoppingList.ItemCRDT do
+defmodule ShopListCore.ItemCRDT do
   @moduledoc """
   Item with CRDT metadata for conflict resolution.
   """
 
-  alias ShoppingList.LWWRegister
-  # alias ShoppingList.PNCounter  #descomentar estes quando impleenntados
-  # alias ShoppingList.EWFlag
+  alias ShopListCore.LWWRegister
+  alias ShopListCore.PNCounter
+  # alias ShopListCore.EWFlag     #descomentar estes quando impleenntados
 
   defstruct [
     :id,
@@ -16,13 +16,82 @@ defmodule ShoppingList.ItemCRDT do
   ]
 
 
-  def new(name, timestamp, quantity \\ 1) do
+  def new(name, quantity, client_id) do
     %__MODULE__{
       id: UUID.uuid4(),
-      name_lww: LWWRegister.new(name, timestamp),
-      quantity_pn: :placeholder_pn_counter,  # trocar quando tiver criado
-      acquired_pn: :placeholder_pn_counter,  # ^
-      checked_ew: :placeholder_ew_flag       # ^
+      name_lww: LWWRegister.new(name, 0),
+      quantity_pn: PNCounter.new() |> PNCounter.increment(client_id, quantity),
+      acquired_pn: PNCounter.new(),
+      checked_ew: :placeholder_ew_flag       # trocar quando tiver criado
     }
+  end
+
+
+  def update(item, item_data) do
+    item
+    |> update_name(item_data)
+    |> update_quantity(item_data)
+    |> update_acquired(item_data)
+  end
+
+
+  defp update_name(item, updates) do
+    if Map.has_key?(updates, :item_name) do
+      %{item |
+        name_lww: LWWRegister.new(updates.item_name, item.name_lww.timestamp + 1)
+      }
+    else
+      item
+    end
+  end
+
+
+  defp update_quantity(item, %{client_id: _} = updates) do
+    counter = item.quantity_pn
+
+    counter =
+      if Map.has_key?(updates, :incremented_quantity) do
+        PNCounter.increment(counter, updates.client_id, updates.incremented_quantity)
+      else
+        counter
+      end
+
+    counter =
+      if Map.has_key?(updates, :decremented_quantity) do
+        PNCounter.decrement(counter, updates.client_id, updates.decremented_quantity)
+      else
+        counter
+      end
+
+    %{item | quantity_pn: counter}
+  end
+
+  defp update_quantity(_item, _updates) do
+    raise "client_id is required in updates"
+  end
+
+
+  defp update_acquired(item, %{client_id: _} = updates) do
+    counter = item.acquired_pn
+
+    counter =
+      if Map.has_key?(updates, :incremented_acquired) do
+        PNCounter.increment(counter, updates.client_id, updates.incremented_acquired)
+      else
+        counter
+      end
+
+    counter =
+      if Map.has_key?(updates, :decremented_acquired) do
+        PNCounter.decrement(counter, updates.client_id, updates.decremented_acquired)
+      else
+        counter
+      end
+
+    %{item | acquired_pn: counter}
+  end
+
+  defp update_acquired(_item, _updates) do
+    raise "client_id is required in updates"
   end
 end

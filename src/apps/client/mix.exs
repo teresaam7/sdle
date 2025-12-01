@@ -27,6 +27,7 @@ defmodule Client.MixProject do
   defp deps do
     [
       {:shop_list_core, in_umbrella: true},
+      {:cloud, in_umbrella: true},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:postgrex, "~> 0.17"}
       # {:dep_from_hexpm, "~> 0.3.0"},
