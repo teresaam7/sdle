@@ -8,6 +8,7 @@ defmodule ShopListCore.ListCRDT do
   alias ShopListCore.ItemCRDT
   alias ShopListCore.LWWRegister
   alias ShopListCore.PNCounter
+  alias ShopListCore.EWFlag
 
   defstruct [
     :id,
@@ -115,25 +116,24 @@ defmodule ShopListCore.ListCRDT do
       name_lww: merged_name,
       items: merged_items,
       tombstone: merged_tombstone,
-      timestamp: merged_timestamp
+      timestamp: merged_timestamp,
+      replica_id: list1.replica_id
     }
   end
 
-  # PLACEHOLDER FOR ITEM MERGE FALTA ADICIONAR AS CENAS RELATEDS AOS OUTROS CRDTS
   defp merge_items(item1, item2) do
     merged_name = LWWRegister.merge(item1.name_lww, item2.name_lww)
     merged_quantity = PNCounter.merge(item1.quantity_pn, item2.quantity_pn)
     merged_acquired = PNCounter.merge(item1.acquired_pn, item2.acquired_pn)
+    merged_checked = EWFlag.merge(item1.checked_ew, item2.checked_ew)
 
     %ItemCRDT {
+      id: item1.id,
       name_lww: merged_name,
       quantity_pn: merged_quantity,
       acquired_pn: merged_acquired,
-      #  checked_ew will be merged once those CRDTs are implemented
+      checked_ew: merged_checked
     }
   end
 
-
-  #def update_item(list, item_id, changes, timestamp) do
-  #end
 end
