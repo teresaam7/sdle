@@ -3,50 +3,71 @@ defmodule ShopListCore.ListCRDT do
   Shopping List with CRDT support for conflict resolution.
   """
 
+  require Logger
+
   alias ShopListCore.ItemCRDT
   alias ShopListCore.LWWRegister
+  alias ShopListCore.PNCounter
 
   defstruct [
     :id,
     :name_lww,     # LWWRegister for name
     :items,
     :tombstone,    # MapSet of deleted item_ids
-    :timestamp     # last modified timestamp
+    :timestamp,     # last modified timestamp
+    :replica_id    # Server id
   ]
 
 
-  #list = ShopListCore.ListCRDT.new("Lista Fixe", 0)
-  def new(name, timestamp) do
+  def new(id, name, replica_id) do
     %__MODULE__{
-      id: UUID.uuid4(),
-      name_lww: LWWRegister.new(name, timestamp),
+      id: id,
+      name_lww: LWWRegister.new(name, 0),
       items: %{},
       tombstone: MapSet.new(),
-      timestamp: timestamp
+      timestamp: 0,
+      replica_id: replica_id
     }
   end
 
 
-  #list = ShopListCore.ListCRDT.add_item(list, "Milk", 1, 2)
-  def add_item(list, item_name, timestamp, quantity \\ 1) do
-    item = ItemCRDT.new(item_name, timestamp, quantity)
+  def add_item(list, item_data, replica_id) do
+    item = ItemCRDT.new(item_data.name, item_data.quantity, item_data.client_id)
 
     %{list |
       items: Map.put(list.items, item.id, item),
       tombstone: MapSet.delete(list.tombstone, item.id),
-      timestamp: timestamp
+      timestamp: list.timestamp + 1,
+      replica_id: replica_id
     }
   end
 
-
-  #list = ShopListCore.ListCRDT.remove_item(list, 2, "id do item" )
-  def remove_item(list, timestamp, item_id) do
+  def remove_item(list, item_id) do
     %{list |
       items: Map.delete(list.items, item_id),
       tombstone: MapSet.put(list.tombstone, item_id),
-      timestamp: timestamp
+      timestamp: list.timestamp + 1
     }
   end
+
+  def update_item(list, item_id, item_data, replica_id) do
+    case Map.get(list.items, item_id) do
+      nil ->
+        Logger.warning("Item #{item_id} not found")
+        list
+
+      item ->
+        updated_item = ItemCRDT.update(item, item_data)
+        new_items = Map.put(list.items, item_id, updated_item)
+
+        %{list |
+          items: new_items,
+          timestamp: list.timestamp + 1,
+          replica_id: replica_id
+        }
+    end
+  end
+
 
   #list = ShopListCore.ListCRDT.get_items(list)
   def get_items(list) do
