@@ -1,18 +1,40 @@
-defmodule FailtureDetection do
+defmodule Cloud.FailureDetection do
   @moduledoc """
-  Documentation for `Crdt`.
+  Simple timeout-based failure detection.
+  Tracks last heartbeat timestamp per node and detects failures.
   """
 
-  @doc """
-  Hello world.
+  def new do
+    %{}
+  end
 
-  ## Examples
+  def record_heartbeat(heartbeats, node_id) do
+    Map.put(heartbeats, node_id, current_timestamp())
+  end
 
-      iex> Crdt.hello()
-      :world
+  def detect_failures(heartbeats, timeout_ms) do
+    now = current_timestamp()
+    cutoff = now - timeout_ms
 
-  """
-  def hello do
-    :world
+    heartbeats
+    |> Enum.filter(fn {_node_id, last_seen} -> last_seen < cutoff end)
+    |> Enum.map(fn {node_id, _} -> node_id end)
+  end
+
+  def alive_nodes(heartbeats, timeout_ms) do
+    now = current_timestamp()
+    cutoff = now - timeout_ms
+
+    heartbeats
+    |> Enum.filter(fn {_node_id, last_seen} -> last_seen >= cutoff end)
+    |> Enum.map(fn {node_id, _} -> node_id end)
+  end
+
+  def remove_node(heartbeats, node_id) do
+    Map.delete(heartbeats, node_id)
+  end
+
+  defp current_timestamp do
+    System.monotonic_time(:millisecond)
   end
 end

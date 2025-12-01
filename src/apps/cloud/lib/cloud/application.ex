@@ -10,6 +10,7 @@ defmodule Cloud.Application do
   def start(_type, _args) do
     children = [
       {Registry, keys: :unique, name: Server.Registry},
+      {Registry, keys: :unique, name: Cloud.Registry},
 
       {Cloud.HashRingManager, [servers: [:server1, :server2, :server3, :server4, :server5]]},
 
