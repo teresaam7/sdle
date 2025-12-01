@@ -1,4 +1,4 @@
-defmodule ShoppingList.EWFlag do
+defmodule ShopListCore.EWFlag do
   @moduledoc """
   Enable-Wins Flag CRDT.
 

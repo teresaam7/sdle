@@ -5,7 +5,7 @@ defmodule ShopListCore.ItemCRDT do
 
   alias ShopListCore.LWWRegister
   alias ShopListCore.PNCounter
-  # alias ShopListCore.EWFlag     #descomentar estes quando impleenntados
+   alias ShopListCore.EWFlag
 
   defstruct [
     :id,
@@ -22,7 +22,7 @@ defmodule ShopListCore.ItemCRDT do
       name_lww: LWWRegister.new(name, 0),
       quantity_pn: PNCounter.new() |> PNCounter.increment(client_id, quantity),
       acquired_pn: PNCounter.new(),
-      checked_ew: :placeholder_ew_flag       # trocar quando tiver criado
+      checked_ew: EWFlag.new()
     }
   end
 
@@ -32,6 +32,7 @@ defmodule ShopListCore.ItemCRDT do
     |> update_name(item_data)
     |> update_quantity(item_data)
     |> update_acquired(item_data)
+    |> update_checked(item_data)
   end
 
 
@@ -94,4 +95,30 @@ defmodule ShopListCore.ItemCRDT do
   defp update_acquired(_item, _updates) do
     raise "client_id is required in updates"
   end
+
+
+  defp update_checked(item, %{client_id: client_id} = updates) do
+    flag = item.checked_ew
+
+    flag =
+      cond do
+        Map.has_key?(updates, :enable_checked) and updates.enable_checked ->
+          timestamp = System.system_time(:millisecond)
+          EWFlag.enable(flag, client_id, timestamp)
+
+        Map.has_key?(updates, :disable_checked) and updates.disable_checked ->
+          timestamp = System.system_time(:millisecond)
+          EWFlag.disable(flag, client_id, timestamp)
+
+        true ->
+          flag
+      end
+
+    %{item | checked_ew: flag}
+  end
+
+  defp update_checked(item, _updates) do
+    item
+  end
+
 end
