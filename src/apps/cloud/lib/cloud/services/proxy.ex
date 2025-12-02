@@ -47,7 +47,7 @@ defmodule Cloud.Proxy do
       stats: init_stats()
     }
 
-    Logger.info("Proxy #{proxy_id} started (read-only hash ring mode)")
+    Logger.info("Proxy #{proxy_id} started")
     {:ok, state}
   end
 

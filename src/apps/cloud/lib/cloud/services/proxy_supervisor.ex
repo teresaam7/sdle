@@ -17,15 +17,15 @@ defmodule Cloud.Proxy.Supervisor do
       {Registry, keys: :unique, name: Cloud.Proxy.Registry},
 
       Supervisor.child_spec(
-        {Cloud.Proxy, [proxy_id: :proxy1, name: Cloud.Proxy1]},
+        {Cloud.Proxy, [proxy_id: :proxy1]},
         id: :cloud_proxy_1
       ),
       Supervisor.child_spec(
-        {Cloud.Proxy, [proxy_id: :proxy2, name: Cloud.Proxy2]},
+        {Cloud.Proxy, [proxy_id: :proxy2]},
         id: :cloud_proxy_2
       ),
       Supervisor.child_spec(
-        {Cloud.Proxy, [proxy_id: :proxy3, name: Cloud.Proxy3]},
+        {Cloud.Proxy, [proxy_id: :proxy3]},
         id: :cloud_proxy_3
       )
     ]
