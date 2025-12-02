@@ -7,8 +7,9 @@ defmodule Cloud.Server do
   require Logger
 
   alias ShopListCore.ListCRDT
+  alias Cloud.ServerStorage
 
-  defstruct [:id, :port, :data, :status]
+  defstruct [:id, :port, :cache, :db, :status]
 
   # {:ok, pid1} = Cloud.Server.start_link(id: :server1, port: 5001)
   def start_link(opts) do
@@ -40,12 +41,17 @@ defmodule Cloud.Server do
   def init(opts) do
     id = Keyword.fetch!(opts, :id)
     port = Keyword.fetch!(opts, :port)
-    data = :ets.new(:storage, [:set, :protected, read_concurrency: true])
+
+    cache = :ets.new(:storage, [:set, :protected, read_concurrency: true])
+    db_path = "data/server_#{id}"
+    File.mkdir_p!(db_path)
+    {:ok, db} = CubDB.start_link(data_dir: db_path)
 
     state = %__MODULE__{
       id: id,
       port: port,
-      data: data,
+      cache: cache,
+      db: db,
       status: :active
     }
 
@@ -67,13 +73,14 @@ defmodule Cloud.Server do
         primary = Cloud.HashRingManager.get_primary(list_id)
 
         if primary == state.id do
-          case :ets.lookup(state.data, list_id) do
-            [{^list_id, _existing}] ->
+          case ServerStorage.get(state.cache, state.db, list_id) do
+            {:ok, _existing} ->
               {:reply, {:error, :already_exists}, state}
 
-            [] ->
+            {:error, :not_found} ->
               new_list = ListCRDT.new(list_id, metadata.name, state.id)
-              :ets.insert(state.data, {list_id, new_list})
+
+              ServerStorage.put(state.cache, state.db, list_id, new_list)
 
               [_me | replicas] = Cloud.HashRingManager.get_preference_list(list_id, 3)
 
@@ -108,28 +115,27 @@ defmodule Cloud.Server do
 
         if primary == state.id do
           # primary: write and replicate
-          list_crdt = case :ets.lookup(state.data, list_id) do
-            [{^list_id, existing_crdt}] ->
-              existing_crdt
+          case ServerStorage.get(state.cache, state.db, list_id) do
+            {:ok, list_crdt} ->
+              new_list = apply_operation(list_crdt, operation, state.id)
 
-            [] ->
+              ServerStorage.put(state.cache, state.db, list_id, new_list)
+
+              # get replicas from HashRingManager
+              [_me | replicas] = Cloud.HashRingManager.get_preference_list(list_id, 3)
+              Logger.info("#{state.id}: PUT '#{list_id}' (op: #{inspect(operation)}) → replicas: #{inspect(replicas)}")
+
+              Enum.each(replicas, fn replica ->
+                Task.start(fn ->
+                  replicate(replica, list_id, new_list, state.id)
+                end)
+              end)
+
+              {:reply, {:ok, :primary, new_list}, state}
+
+            {:error, :not_found} ->
               {:reply, {:error, :not_found}, state}
           end
-
-          new_list = apply_operation(list_crdt, operation, state.id)
-          :ets.insert(state.data, {list_id, new_list})
-
-          # get replicas from HashRingManager
-          [_me | replicas] = Cloud.HashRingManager.get_preference_list(list_id, 3)
-          Logger.info("#{state.id}: PUT '#{list_id}' (op: #{inspect(operation)}) → replicas: #{inspect(replicas)}")
-
-          Enum.each(replicas, fn replica ->
-            Task.start(fn ->
-              replicate(replica, list_id, new_list, state.id)
-            end)
-          end)
-
-          {:reply, {:ok, :primary, new_list}, state}
         else
           Logger.warning("#{state.id}: PUT for '#{list_id}', but primary is #{primary}")
           {:reply, {:error, :wrong_server, primary}, state}
@@ -137,18 +143,17 @@ defmodule Cloud.Server do
     end
   end
 
-
   @impl true
   def handle_call({:get, list_id}, _from, state) do
-    result = case :ets.lookup(state.data, list_id) do
-      [{^list_id, shopping_list}] ->
-        Logger.debug("#{state.id}: GET '#{list_id}' → found")
-        {:ok, shopping_list}
+    result = case ServerStorage.get(state.cache, state.db, list_id) do
+        {:ok, shopping_list} ->
+          Logger.debug("#{state.id}: GET '#{list_id}' → found")
+          {:ok, shopping_list}
 
-      [] ->
-        Logger.debug("#{state.id}: GET '#{list_id}' → not found")
-        {:error, :not_found}
-    end
+        {:error, :not_found} ->
+          Logger.debug("#{state.id}: GET '#{list_id}' → not found")
+          {:error, :not_found}
+      end
 
     {:reply, result, state}
   end
@@ -156,16 +161,18 @@ defmodule Cloud.Server do
 
   @impl true
   def handle_cast({:replicate, list_id, shopping_list, from_server}, state) do
-    :ets.insert(state.data, {list_id, shopping_list})
+    ServerStorage.put(state.cache, state.db, list_id, shopping_list)
 
     Logger.info("#{state.id}: REPLICA '#{list_id}' (from #{from_server})")
     {:noreply, state}
   end
 
+
   @impl true
   def terminate(reason, state) do
     Logger.info("#{state.id}: Terminated (#{inspect(reason)})")
-    :ets.delete(state.data)
+    CubDB.stop(state.db)
+    :ets.delete(state.cache)
     :ok
   end
 

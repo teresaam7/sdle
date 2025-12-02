@@ -5,6 +5,7 @@
 
 mix deps.get    # instala dependências
 
+mix clean       # limpar 
 mix compile     # compila o código
 mix test        # corre testes
 
