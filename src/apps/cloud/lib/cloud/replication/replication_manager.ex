@@ -1,6 +1,6 @@
 defmodule Cloud.Replication.ReplicationManager do
   @moduledoc """
-  Gerenciador de replicação que coordena escritas e leituras com quorum.
+  Manages replication operations using quorum logic.
   """
 
   use GenServer
@@ -12,8 +12,6 @@ defmodule Cloud.Replication.ReplicationManager do
   @replication_factor 3
   @write_quorum 2
   @read_quorum 2
-
-  # Client API
 
   def start_link(opts \\ []) do
     name = Keyword.get(opts, :name, __MODULE__)
@@ -121,6 +119,10 @@ defmodule Cloud.Replication.ReplicationManager do
   end
 
   # Private Functions
+
+  @doc """
+  Repairs inconsistent nodes after a read operation by writing the canonical value back to them.
+  """
 
   defp read_repair(nodes, list_id, canonical_value) do
     Logger.debug("Performing read repair for #{list_id}")
