@@ -26,7 +26,7 @@ defmodule Cloud.Replication.QuorumTest do
     test "writes with quorum W=2", %{list_id: list_id} do
       nodes = [:server1, :server2, :server3]
 
-      # Cria lista primeiro em todos os nós
+      # Create list first on all nodes
       Enum.each(nodes, fn node ->
         Server.create_list(node, list_id, %{name: "Test"})
       end)
@@ -43,7 +43,6 @@ defmodule Cloud.Replication.QuorumTest do
     end
 
     test "fails when quorum not reached", %{list_id: list_id} do
-      # Nós que não existem
       nodes = [:fake1, :fake2, :fake3]
 
       operation = {:add_item, %{
@@ -58,10 +57,10 @@ defmodule Cloud.Replication.QuorumTest do
     end
 
     test "stores hints for failed nodes", %{list_id: list_id} do
-      # 2 nós reais, 1 fake
+      # 2 real nodes, 1 fake
       nodes = [:server1, :server2, :fake_node]
 
-      # Cria lista nos nós reais
+      # Create list on real nodes
       Server.create_list(:server1, list_id, %{name: "Test"})
       Server.create_list(:server2, list_id, %{name: "Test"})
 
@@ -72,7 +71,7 @@ defmodule Cloud.Replication.QuorumTest do
         acquired: 0
       }}
 
-      # Deve ter sucesso (W=2) mas com 1 falha
+      # Should succeed (W=2) but with 1 failure
       assert {:ok, successful, failed} = Quorum.write(nodes, list_id, operation)
       assert length(successful) >= 2
       assert length(failed) == 1
@@ -89,7 +88,6 @@ defmodule Cloud.Replication.QuorumTest do
     test "reads with quorum R=2", %{list_id: list_id} do
       nodes = [:server1, :server2, :server3]
 
-      # Cria lista em todos os nós
       Enum.each(nodes, fn node ->
         Server.create_list(node, list_id, %{name: "Read Test"})
       end)
@@ -100,12 +98,11 @@ defmodule Cloud.Replication.QuorumTest do
     end
 
     test "resolves conflicts via CRDT merge", %{list_id: list_id} do
-      # Cria listas em 3 nós
       Server.create_list(:server1, list_id, %{name: "Version1"})
       Server.create_list(:server2, list_id, %{name: "Version1"})
       Server.create_list(:server3, list_id, %{name: "Version1"})
 
-      # Adiciona itens diferentes em cada nó
+      # Adds different items on each node
       Server.put(:server1, list_id, {:add_item, %{
         name: "Item1", client_id: "user1", quantity: 1, acquired: 0
       }})
@@ -118,15 +115,12 @@ defmodule Cloud.Replication.QuorumTest do
 
       :timer.sleep(100)
 
-      # Read deve resolver conflitos via merge
       {:ok, merged} = Quorum.read([:server1, :server2, :server3], list_id)
 
-      # Deve conter todos os itens após merge
       assert map_size(merged.items) >= 3, "Should have at least 3 items after merge"
     end
 
     test "fails when quorum not reached", %{list_id: list_id} do
-      # Apenas 1 nó real (não atinge R=2)
       nodes = [:server1, :fake1, :fake2]
 
       Server.create_list(:server1, list_id, %{name: "Test"})
@@ -140,38 +134,31 @@ defmodule Cloud.Replication.QuorumTest do
     test "repairs divergent replicas during read" do
       list_id = "read_repair_test_#{:rand.uniform(999999)}"
 
-      # Cria lista em 3 nós
       Server.create_list(:server1, list_id, %{name: "RepairTest"})
       Server.create_list(:server2, list_id, %{name: "RepairTest"})
       Server.create_list(:server3, list_id, %{name: "RepairTest"})
 
-      # Adiciona item apenas no server1
       Server.put(:server1, list_id, {:add_item, %{
         name: "OnlyInServer1", client_id: "user1", quantity: 5, acquired: 0
       }})
 
       :timer.sleep(100)
 
-      # Antes do read repair, server2 e server3 não têm o item
       {:ok, list2_before} = Server.get(:server2, list_id)
       {:ok, list3_before} = Server.get(:server3, list_id)
 
       assert map_size(list2_before.items) == 0
       assert map_size(list3_before.items) == 0
 
-      # Executa read (com read repair)
       {:ok, merged} = Quorum.read([:server1, :server2, :server3], list_id)
 
       assert map_size(merged.items) == 1, "Merged list should have 1 item"
 
-      # Aguarda read repair propagar
       :timer.sleep(500)
 
-      # Após read repair, todos os nós devem ter o item
       {:ok, list2_after} = Server.get(:server2, list_id)
       {:ok, list3_after} = Server.get(:server3, list_id)
 
-      # Read repair pode não ser síncrono, mas merged deve estar correto
       assert map_size(merged.items) == 1
     end
   end

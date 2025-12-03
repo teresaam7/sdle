@@ -151,37 +151,7 @@ defmodule Cloud.Server do
         ListCRDT.add_item(list, item_data, replica_id)
 
       {:add_item, item_data} when is_map(item_data) ->
-        # ✅ Verifica se item com mesmo nome já existe
-        existing_item = Enum.find(list.items, fn {_id, item} ->
-          item.name_lww.value == Map.get(item_data, :name)
-        end)
-
-        case existing_item do
-          {item_id, existing} ->
-            # Item já existe, incrementa quantidade
-            quantity_to_add = Map.get(item_data, :quantity, 1)
-            client_id = Map.get(item_data, :client_id, replica_id)
-
-            # Cria novo PNCounter incrementado
-            updated_quantity = ShopListCore.PNCounter.increment(
-              existing.quantity_pn,
-              client_id,
-              quantity_to_add
-            )
-
-            updated_item = %{existing | quantity_pn: updated_quantity}
-            new_items = Map.put(list.items, item_id, updated_item)
-
-            %{list |
-              items: new_items,
-              timestamp: list.timestamp + 1,
-              replica_id: replica_id
-            }
-
-          nil ->
-            # Item não existe, cria novo
-            ListCRDT.add_item(list, item_data, replica_id)
-        end
+        ListCRDT.add_item(list, item_data, replica_id)
 
       {:remove_item, item_id} ->
         ListCRDT.remove_item(list, item_id)
