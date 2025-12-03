@@ -1,18 +1,16 @@
 defmodule Cloud.Proxy do
   @moduledoc """
-  Proxy server that routes requests to storage nodes.
-  - Knows the hash ring (read-only, via HashRingManager)
-  - Calls Quorum directly for replication
-  - Does NOT participate in gossip
+  Proxy server que roteia requests para nós de armazenamento.
   """
 
   use GenServer
   require Logger
 
-  alias Cloud.HashRingManager
-  alias Cloud.Replication.{Quorum, HintedHandoff}
+  alias Cloud.Replication.ReplicationManager
 
   defstruct [:proxy_id, :stats]
+
+  # Client API
 
   def start_link(opts) do
     proxy_id = Keyword.fetch!(opts, :proxy_id)
@@ -38,13 +36,19 @@ defmodule Cloud.Proxy do
     GenServer.call(via(proxy_id), :stats)
   end
 
+  # Server Callbacks
+
   @impl true
   def init(opts) do
     proxy_id = Keyword.fetch!(opts, :proxy_id)
-
+    
     state = %__MODULE__{
       proxy_id: proxy_id,
-      stats: init_stats()
+      stats: %{
+        total: 0,
+        successful: 0,
+        failed: 0
+      }
     }
 
     Logger.info("Proxy #{proxy_id} started")
@@ -54,93 +58,47 @@ defmodule Cloud.Proxy do
   @impl true
   def handle_call({:create_list, list_id, metadata}, _from, state) do
     Logger.info("[Proxy #{state.proxy_id}] CREATE list #{list_id}")
-
-    # Consulta hash ring para determinar nós
-    nodes = HashRingManager.get_preference_list(list_id, 3)
-
-    # Chama Quorum diretamente
-    case Quorum.write(nodes, list_id, {:create_list, metadata}) do
-      {:ok, successful, failed} ->
-        store_hints(failed, list_id, {:create_list, metadata})
-        {:reply, {:ok, metadata, successful}, update_stats(state, :create, :success)}
-
-      {:error, reason} ->
-        {:reply, {:error, reason}, update_stats(state, :create, :failure)}
-    end
+    
+    result = ReplicationManager.create_list(list_id, metadata)
+    
+    {:reply, result, update_stats(state, result)}
   end
 
   @impl true
   def handle_call({:put, list_id, operation}, _from, state) do
     Logger.debug("[Proxy #{state.proxy_id}] PUT list #{list_id}")
-
-    nodes = HashRingManager.get_preference_list(list_id, 3)
-
-    case Quorum.write(nodes, list_id, operation) do
-      {:ok, successful, failed} ->
-        store_hints(failed, list_id, operation)
-        {:reply, {:ok, successful}, update_stats(state, :put, :success)}
-
-      {:error, reason} ->
-        {:reply, {:error, reason}, update_stats(state, :put, :failure)}
-    end
+    
+    result = ReplicationManager.put(list_id, operation)
+    
+    {:reply, result, update_stats(state, result)}
   end
 
   @impl true
   def handle_call({:get, list_id}, _from, state) do
     Logger.debug("[Proxy #{state.proxy_id}] GET list #{list_id}")
-
-    nodes = HashRingManager.get_preference_list(list_id, 3)
-
-    case Quorum.read(nodes, list_id) do
-      {:ok, value} ->
-        {:reply, {:ok, value}, update_stats(state, :get, :success)}
-
-      {:error, reason} ->
-        {:reply, {:error, reason}, update_stats(state, :get, :failure)}
-    end
+    
+    result = ReplicationManager.get(list_id)
+    
+    {:reply, result, update_stats(state, result)}
   end
 
   @impl true
   def handle_call(:stats, _from, state) do
-    stats = Map.put(state.stats, :proxy_id, state.proxy_id)
-    {:reply, stats, state}
+    {:reply, Map.put(state.stats, :proxy_id, state.proxy_id), state}
   end
 
-  # Privadas
+  # Private Functions
 
-  defp init_stats do
-    %{
-      total_requests: 0,
-      successful_requests: 0,
-      failed_requests: 0,
-      create_count: 0,
-      put_count: 0,
-      get_count: 0
-    }
-  end
-
-  defp update_stats(state, operation_type, result) do
-    stats =
+  defp update_stats(state, result) do
+    new_stats = 
       state.stats
-      |> Map.update!(:total_requests, &(&1 + 1))
-      |> update_operation_count(operation_type)
-      |> update_result_count(result)
-
-    %{state | stats: stats}
+      |> Map.update!(:total, &(&1 + 1))
+      |> Map.update!(status_key(result), &(&1 + 1))
+    
+    %{state | stats: new_stats}
   end
 
-  defp update_operation_count(stats, :create), do: Map.update!(stats, :create_count, &(&1 + 1))
-  defp update_operation_count(stats, :put), do: Map.update!(stats, :put_count, &(&1 + 1))
-  defp update_operation_count(stats, :get), do: Map.update!(stats, :get_count, &(&1 + 1))
-
-  defp update_result_count(stats, :success), do: Map.update!(stats, :successful_requests, &(&1 + 1))
-  defp update_result_count(stats, :failure), do: Map.update!(stats, :failed_requests, &(&1 + 1))
-
-  defp store_hints([], _list_id, _operation), do: :ok
-  defp store_hints(failed_nodes, list_id, operation) do
-    Enum.each(failed_nodes, fn
-      node when is_atom(node) -> HintedHandoff.store_hint(node, list_id, operation)
-      _ -> :ok
-    end)
-  end
+  defp status_key({:ok, _}), do: :successful
+  defp status_key({:ok, _, _}), do: :successful
+  defp status_key(_), do: :failed
 end

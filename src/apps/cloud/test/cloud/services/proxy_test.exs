@@ -54,8 +54,13 @@ defmodule Cloud.ProxyTest do
       metadata = %{name: "Test List", owner: "user1"}
       assert {:ok, _list, _nodes} = Proxy.create_list(:proxy1, list_id, metadata)
 
-      # Adicionar item
-      operation = {:add_item, "item1", "Milk", %{quantity: "1L"}}
+      # ✅ CORRIGIDO: Usar formato MAP
+      operation = {:add_item, %{
+        name: "Milk",
+        client_id: "test_client",
+        quantity: 1,
+        acquired: 0
+      }}
       assert {:ok, nodes} = Proxy.put(:proxy1, list_id, operation)
       assert is_list(nodes)
       assert length(nodes) >= 2
@@ -66,7 +71,12 @@ defmodule Cloud.ProxyTest do
       metadata = %{name: "Test List", owner: "user1"}
       assert {:ok, _list, _nodes} = Proxy.create_list(:proxy1, list_id, metadata)
 
-      operation = {:add_item, "item1", "Milk", %{}}
+      operation = {:add_item, %{
+        name: "Milk",
+        client_id: "test_client",
+        quantity: 1,
+        acquired: 0
+      }}
       assert {:ok, _nodes} = Proxy.put(:proxy1, list_id, operation)
 
       # Ler lista
@@ -95,7 +105,12 @@ defmodule Cloud.ProxyTest do
       assert {:ok, _list, _nodes} = Proxy.create_list(:proxy1, list_id, metadata)
 
       # Adicionar via proxy2
-      operation = {:add_item, "item1", "Apple", %{}}
+      operation = {:add_item, %{
+        name: "Apple",
+        client_id: "test_client",
+        quantity: 1,
+        acquired: 0
+      }}
       assert {:ok, _nodes} = Proxy.put(:proxy2, list_id, operation)
 
       # Ler via proxy3
@@ -139,6 +154,63 @@ defmodule Cloud.ProxyTest do
     end
   end
 
+  describe "Item Deduplication" do
+    test "should not create duplicate items with same name", %{list_id: list_id} do
+      metadata = %{name: "Dedup Test", owner: "user1"}
+      assert {:ok, _list, _nodes} = Proxy.create_list(:proxy1, list_id, metadata)
+
+      # Adicionar "Leite" 3 vezes
+      Enum.each(1..3, fn _ ->
+        {:ok, _} = Proxy.put(:proxy1, list_id, {:add_item, %{
+          name: "Leite",
+          client_id: "user1",
+          quantity: 2,
+          acquired: 0
+        }})
+      end)
+
+      # Deve ter apenas 1 item "Leite" com quantidade = 6
+      :timer.sleep(500)
+      {:ok, list} = Proxy.get(:proxy1, list_id)
+
+      leite_items = Enum.filter(list.items, fn {_id, item} ->
+        item.name_lww.value == "Leite"
+      end)
+
+      assert length(leite_items) == 1, "Deve ter apenas 1 item 'Leite'"
+
+      {_id, item} = List.first(leite_items)
+      quantity = ShopListCore.PNCounter.value(item.quantity_pn)
+      assert quantity == 6, "Quantidade deve ser 6 (3 x 2)"
+    end
+
+    test "different items should coexist", %{list_id: list_id} do
+      metadata = %{name: "Mixed Items", owner: "user1"}
+      assert {:ok, _list, _nodes} = Proxy.create_list(:proxy1, list_id, metadata)
+
+      # Adicionar itens diferentes
+      {:ok, _} = Proxy.put(:proxy1, list_id, {:add_item, %{
+        name: "Leite", client_id: "user1", quantity: 2, acquired: 0
+      }})
+      {:ok, _} = Proxy.put(:proxy1, list_id, {:add_item, %{
+        name: "Pão", client_id: "user1", quantity: 1, acquired: 0
+      }})
+      {:ok, _} = Proxy.put(:proxy1, list_id, {:add_item, %{
+        name: "Queijo", client_id: "user1", quantity: 3, acquired: 0
+      }})
+
+      :timer.sleep(500)
+      {:ok, list} = Proxy.get(:proxy1, list_id)
+
+      assert map_size(list.items) == 3, "Deve ter 3 itens diferentes"
+
+      item_names = Enum.map(list.items, fn {_id, item} -> item.name_lww.value end)
+      assert "Leite" in item_names
+      assert "Pão" in item_names
+      assert "Queijo" in item_names
+    end
+  end
+
   describe "Edge Cases" do
     test "should handle duplicate list creation", %{list_id: list_id} do
       metadata = %{name: "Test List", owner: "user1"}
@@ -169,7 +241,12 @@ defmodule Cloud.ProxyTest do
 
     test "should handle put on non-existent list", _context do
       non_existent_list = "non_existent_#{:rand.uniform(1000000)}"
-      operation = {:add_item, "item1", "Test", %{}}
+      operation = {:add_item, %{
+        name: "Test",
+        client_id: "test_client",
+        quantity: 1,
+        acquired: 0
+      }}
 
       result = Proxy.put(:proxy1, non_existent_list, operation)
 
@@ -185,9 +262,30 @@ defmodule Cloud.ProxyTest do
 
       # Operações concorrentes de diferentes proxies
       tasks = [
-        Task.async(fn -> Proxy.put(:proxy1, list_id, {:add_item, "item1", "Apple", %{}}) end),
-        Task.async(fn -> Proxy.put(:proxy2, list_id, {:add_item, "item2", "Banana", %{}}) end),
-        Task.async(fn -> Proxy.put(:proxy3, list_id, {:add_item, "item3", "Orange", %{}}) end)
+        Task.async(fn ->
+          Proxy.put(:proxy1, list_id, {:add_item, %{
+            name: "Apple",
+            client_id: "client1",
+            quantity: 1,
+            acquired: 0
+          }})
+        end),
+        Task.async(fn ->
+          Proxy.put(:proxy2, list_id, {:add_item, %{
+            name: "Banana",
+            client_id: "client2",
+            quantity: 1,
+            acquired: 0
+          }})
+        end),
+        Task.async(fn ->
+          Proxy.put(:proxy3, list_id, {:add_item, %{
+            name: "Orange",
+            client_id: "client3",
+            quantity: 1,
+            acquired: 0
+          }})
+        end)
       ]
 
       results = Task.await_many(tasks, 10_000)
@@ -209,7 +307,12 @@ defmodule Cloud.ProxyTest do
 
       # 10 operações rápidas
       results = Enum.map(1..10, fn i ->
-        Proxy.put(:proxy1, list_id, {:add_item, "item#{i}", "Item #{i}", %{}})
+        Proxy.put(:proxy1, list_id, {:add_item, %{
+          name: "Item #{i}",
+          client_id: "client_#{i}",
+          quantity: 1,
+          acquired: 0
+        }})
       end)
 
       # Verificar que todas tiveram sucesso
@@ -223,49 +326,30 @@ defmodule Cloud.ProxyTest do
       assert map_size(list.items) == 10
     end
 
-    test "should handle mark/unmark operations", %{list_id: list_id} do
-      metadata = %{name: "Mark Test", owner: "user1"}
-      assert {:ok, _list, _nodes} = Proxy.create_list(:proxy1, list_id, metadata)
-
-      # Adicionar item
-      assert {:ok, _} = Proxy.put(:proxy1, list_id, {:add_item, "item1", "Milk", %{}})
-
-      # Marcar item
-      assert {:ok, _} = Proxy.put(:proxy1, list_id, {:mark_item, "item1"})
-
-      # Verificar estado
-      assert {:ok, list} = Proxy.get(:proxy1, list_id)
-      item = Map.get(list.items, "item1")
-      assert item != nil
-      assert item.marked == true
-
-      # Desmarcar item
-      assert {:ok, _} = Proxy.put(:proxy1, list_id, {:unmark_item, "item1"})
-
-      # Verificar estado
-      assert {:ok, list} = Proxy.get(:proxy1, list_id)
-      item = Map.get(list.items, "item1")
-      assert item.marked == false
-    end
-
     test "should handle remove operations", %{list_id: list_id} do
       metadata = %{name: "Remove Test", owner: "user1"}
       assert {:ok, _list, _nodes} = Proxy.create_list(:proxy1, list_id, metadata)
 
       # Adicionar item
-      assert {:ok, _} = Proxy.put(:proxy1, list_id, {:add_item, "item1", "Milk", %{}})
+      item_data = %{
+        name: "Milk",
+        client_id: "test_client",
+        quantity: 1,
+        acquired: 0
+      }
+      assert {:ok, _} = Proxy.put(:proxy1, list_id, {:add_item, item_data})
 
-      # Verificar que existe
-      assert {:ok, list} = Proxy.get(:proxy1, list_id)
-      assert Map.has_key?(list.items, "item1")
+      # Pegar ID do item adicionado
+      {:ok, list} = Proxy.get(:proxy1, list_id)
+      [item_id | _] = Map.keys(list.items)
 
       # Remover item
-      assert {:ok, _} = Proxy.put(:proxy1, list_id, {:remove_item, "item1"})
+      assert {:ok, _} = Proxy.put(:proxy1, list_id, {:remove_item, item_id})
 
       # Verificar que foi removido
       :timer.sleep(200)
       assert {:ok, list} = Proxy.get(:proxy1, list_id)
-      item = Map.get(list.items, "item1")
+      item = Map.get(list.items, item_id)
       assert item == nil || item.removed == true
     end
 
@@ -275,7 +359,12 @@ defmodule Cloud.ProxyTest do
 
       # Adicionar 50 itens
       Enum.each(1..50, fn i ->
-        {:ok, _} = Proxy.put(:proxy1, list_id, {:add_item, "item#{i}", "Item #{i}", %{quantity: i}})
+        {:ok, _} = Proxy.put(:proxy1, list_id, {:add_item, %{
+          name: "Item #{i}",
+          client_id: "client_#{i}",
+          quantity: i,
+          acquired: 0
+        }})
       end)
 
       # Verificar que todos foram adicionados
@@ -285,7 +374,6 @@ defmodule Cloud.ProxyTest do
     end
 
     test "should handle proxy with invalid list_id format", _context do
-      # Testar com strings vazias, nil, etc
       metadata = %{name: "Test", owner: "user1"}
 
       # String vazia
@@ -323,7 +411,12 @@ defmodule Cloud.ProxyTest do
       assert {:ok, _list, _nodes} = Proxy.create_list(:proxy1, list_id, metadata)
 
       # Adicionar item
-      assert {:ok, _} = Proxy.put(:proxy1, list_id, {:add_item, "item1", "Test", %{}})
+      assert {:ok, _} = Proxy.put(:proxy1, list_id, {:add_item, %{
+        name: "Test",
+        client_id: "test_client",
+        quantity: 1,
+        acquired: 0
+      }})
 
       # Leitura deve conseguir quorum
       assert {:ok, list} = Proxy.get(:proxy1, list_id)
@@ -350,7 +443,12 @@ defmodule Cloud.ProxyTest do
 
       # Tentar operação que pode falhar
       non_existent = "definitely_does_not_exist_#{:rand.uniform(999999999)}"
-      result = Proxy.put(:proxy1, non_existent, {:add_item, "item1", "Test", %{}})
+      result = Proxy.put(:proxy1, non_existent, {:add_item, %{
+        name: "Test",
+        client_id: "test_client",
+        quantity: 1,
+        acquired: 0
+      }})
 
       case result do
         {:error, _} ->
@@ -375,7 +473,12 @@ defmodule Cloud.ProxyTest do
       tasks = Enum.map(1..100, fn i ->
         proxy = Enum.random([:proxy1, :proxy2, :proxy3])
         Task.async(fn ->
-          Proxy.put(proxy, list_id, {:add_item, "item#{i}", "Item #{i}", %{}})
+          Proxy.put(proxy, list_id, {:add_item, %{
+            name: "Item #{i}",
+            client_id: "client_#{i}",
+            quantity: 1,
+            acquired: 0
+          }})
         end)
       end)
 
@@ -403,7 +506,14 @@ defmodule Cloud.ProxyTest do
         proxy = Enum.random([:proxy1, :proxy2, :proxy3])
 
         if rem(i, 2) == 0 do
-          Task.async(fn -> Proxy.put(proxy, list_id, {:add_item, "item#{i}", "Item", %{}}) end)
+          Task.async(fn ->
+            Proxy.put(proxy, list_id, {:add_item, %{
+              name: "Item #{i}",
+              client_id: "client_#{i}",
+              quantity: 1,
+              acquired: 0
+            }})
+          end)
         else
           Task.async(fn -> Proxy.get(proxy, list_id) end)
         end

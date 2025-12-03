@@ -1,6 +1,6 @@
 defmodule Cloud.Replication.ReplicationManager do
   @moduledoc """
-  Manages replication operations using quorum logic.
+  Manages data replication across multiple nodes using quorum-based reads and writes.
   """
 
   use GenServer
@@ -12,6 +12,8 @@ defmodule Cloud.Replication.ReplicationManager do
   @replication_factor 3
   @write_quorum 2
   @read_quorum 2
+
+  # Client API
 
   def start_link(opts \\ []) do
     name = Keyword.get(opts, :name, __MODULE__)
@@ -55,7 +57,9 @@ defmodule Cloud.Replication.ReplicationManager do
             {:error, reason} -> {node, :error, reason}
           end
         catch
-          _kind, _reason -> {node, :error, :exception}
+          _kind, reason ->
+            Logger.warning("Exception creating list on #{node}: #{inspect(reason)}")
+            {node, :error, :exception}
         end
       end)
     end)
@@ -66,14 +70,19 @@ defmodule Cloud.Replication.ReplicationManager do
       _ -> false
     end)
 
+    Logger.info("Create result: #{length(successful)} successful, #{length(failed)} failed")
+
     if length(successful) >= @write_quorum do
       failed_nodes = Enum.map(failed, fn {node, :error, _} -> node end)
-      if length(failed_nodes) > 0, do: Logger.info("Storing hints for: #{inspect(failed_nodes)}")
+      if length(failed_nodes) > 0 do
+        Logger.info("Storing hints for failed nodes: #{inspect(failed_nodes)}")
+      end
 
       {_node, :ok, list} = List.first(successful)
-      {:reply, {:ok, list, Enum.map(successful, fn {n, :ok, _} -> n end)}, state}
+      successful_nodes = Enum.map(successful, fn {n, :ok, _} -> n end)
+      {:reply, {:ok, list, successful_nodes}, state}
     else
-      Logger.error("Failed to achieve quorum for create_list")
+      Logger.error("Failed to achieve quorum for create_list: #{length(successful)}/#{@write_quorum}")
       {:reply, {:error, :quorum_not_reached}, state}
     end
   end
@@ -85,7 +94,10 @@ defmodule Cloud.Replication.ReplicationManager do
     case Quorum.write(target_nodes, list_id, operation, write_quorum: @write_quorum) do
       {:ok, successful_nodes, failed_nodes} ->
         if length(failed_nodes) > 0 do
-          Enum.each(failed_nodes, &HintedHandoff.store_hint(&1, list_id, operation))
+          Logger.info("Storing hints for failed nodes: #{inspect(failed_nodes)}")
+          Enum.each(failed_nodes, fn node ->
+            HintedHandoff.store_hint(node, list_id, operation)
+          end)
         end
         {:reply, {:ok, successful_nodes}, state}
 
@@ -120,10 +132,6 @@ defmodule Cloud.Replication.ReplicationManager do
 
   # Private Functions
 
-  @doc """
-  Repairs inconsistent nodes after a read operation by writing the canonical value back to them.
-  """
-
   defp read_repair(nodes, list_id, canonical_value) do
     Logger.debug("Performing read repair for #{list_id}")
 
@@ -133,6 +141,7 @@ defmodule Cloud.Replication.ReplicationManager do
           {:ok, node_value} ->
             if needs_repair?(node_value, canonical_value) do
               Logger.debug("Repairing node #{node}")
+              # Em produção, você faria merge e atualizaria
             end
           _ -> :ok
         end
