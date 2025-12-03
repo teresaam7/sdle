@@ -1,7 +1,76 @@
 defmodule Client.Manager do
-
+  use GenServer
   require Logger
 
+  alias Common.Storage
+  alias ShopListCore.ListCRDT
+
+  defstruct [
+    :client_id,
+    :cache,
+    :db,
+    :sync_queue   # Queue to sync offline operations with servers
+  ]
+
+  # Client API -------------------------------------------------------------------------------
+  def start_link(opts \\ []) do
+    client_id = Keyword.get(opts, :client_id, "client_#{UUID.uuid4()}")
+    GenServer.start_link(__MODULE__, [client_id: client_id], name: __MODULE__)
+  end
+
+  def create_list(opts \\ []) do
+    GenServer.call(__MODULE__, {:create_list, opts}, 10_000)
+  end
+
+  def add_item(list_id, item_name, opts \\ []) do
+    GenServer.call(__MODULE__, {:add_item, list_id, item_name, opts}, 10_000)
+  end
+
+  def remove_item(list_id, item_id) do
+    GenServer.call(__MODULE__, {:remove_item, list_id, item_id}, 10_000)
+  end
+
+  def update_item(list_id, item_id, opts \\ []) do
+    GenServer.call(__MODULE__, {:update_item, list_id, item_id, opts}, 10_000)
+  end
+
+  def get_list(list_id) do
+    GenServer.call(__MODULE__, {:get_list, list_id}, 5_000)
+  end
+
+  def sync_list(list_id) do
+    GenServer.call(__MODULE__, {:sync_list, list_id}, 15_000)
+  end
+
+  def inspect_list(list_id) do
+    case get_list(list_id) do
+      {:ok, crdt} ->
+        IO.puts("\n=== Shopping List: #{crdt.name_lww.value} ===")
+        IO.puts("ID: #{list_id}")
+        IO.puts("Items:")
+
+        if map_size(crdt.items) == 0 do
+          IO.puts("  (empty)")
+        else
+          crdt.items
+          |> Enum.each(fn {_item_id, item} ->
+            acquired = ShopListCore.PNCounter.value(item.acquired_pn)
+            quantity = ShopListCore.PNCounter.value(item.quantity_pn)
+            status = if acquired > 0, do: "✓", else: "○"
+            IO.puts("  #{status} #{item.name_lww.value} (qty: #{quantity})")
+          end)
+        end
+
+        {:ok, crdt}   # Or just {:ok} if we don't want to see the raw shopping_list
+
+      {:error, reason} ->
+        IO.puts("\nError: #{inspect(reason)}")
+        {:error, reason}
+    end
+  end
+
+
+"""
   def create_list(opts \\ []) do
     list_id = UUID.uuid4()
     metadata = %{
@@ -88,32 +157,5 @@ defmodule Client.Manager do
         {:error, :not_found}
     end
   end
-
-
-  def inspect_list(list_id) do
-    case get_list(list_id) do
-      {:ok, crdt} ->
-        IO.puts("\n=== Shopping List: #{crdt.name_lww.value} ===")
-        IO.puts("ID: #{list_id}")
-        IO.puts("Items:")
-
-        if map_size(crdt.items) == 0 do
-          IO.puts("  (empty)")
-        else
-          crdt.items
-          |> Enum.each(fn {_item_id, item} ->
-            acquired = ShopListCore.PNCounter.value(item.acquired_pn)
-            quantity = ShopListCore.PNCounter.value(item.quantity_pn)
-            status = if acquired > 0, do: "✓", else: "○"
-            IO.puts("  #{status} #{item.name_lww.value} (qty: #{quantity})")
-          end)
-        end
-
-        {:ok, crdt}   # Or just {:ok} if we don't want to see the raw shopping_list
-
-      {:error, reason} ->
-        IO.puts("\nError: #{inspect(reason)}")
-        {:error, reason}
-    end
-  end
+"""
 end

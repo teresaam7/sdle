@@ -12,7 +12,7 @@ defmodule Cloud.Server do
 
   defstruct [:id, :port, :cache, :db, :status]
 
-  # Client API
+  # Server API
 
   def start_link(opts) do
     id = Keyword.fetch!(opts, :id)
@@ -151,7 +151,7 @@ defmodule Cloud.Server do
     :ok
   end
 
-  
+
   defp apply_operation(list, operation, replica_id) do
     case operation do
       {:add_item, item_id, name, metadata} when is_binary(item_id) and is_binary(name) ->
