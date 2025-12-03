@@ -62,7 +62,7 @@ defmodule Cloud.HashRingManager do
   def handle_call({:add_server, server_id}, _from, ring) do
     {new_ring, affected} = HashRing.add_server(ring, server_id)
 
-    Logger.info("➕ HashRingManager: Server #{server_id} added")
+    Logger.info(" HashRingManager: Server #{server_id} added")
     Logger.info("   Affected servers: #{inspect(affected)}")
 
     {:reply, {:ok, affected}, new_ring}
@@ -72,7 +72,7 @@ defmodule Cloud.HashRingManager do
   def handle_call({:remove_server, server_id}, _from, ring) do
     {new_ring, removed, successors} = HashRing.remove_server(ring, server_id)
 
-    Logger.info("➖ HashRingManager: Server #{removed} removed")
+    Logger.info(" HashRingManager: Server #{removed} removed")
     Logger.info("   Transferred data to: #{inspect(successors)}")
 
     {:reply, {:ok, successors}, new_ring}

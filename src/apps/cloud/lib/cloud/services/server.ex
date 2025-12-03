@@ -1,6 +1,7 @@
 defmodule Cloud.Server do
   @moduledoc """
   Server that stores shopping lists using a hash ring for distribution and replication.
+  Supports quorum-based replication through ReplicationManager.
   """
 
   use GenServer
@@ -11,7 +12,8 @@ defmodule Cloud.Server do
 
   defstruct [:id, :port, :cache, :db, :status]
 
-  # {:ok, pid1} = Cloud.Server.start_link(id: :server1, port: 5001)
+  # Client API
+
   def start_link(opts) do
     id = Keyword.fetch!(opts, :id)
     GenServer.start_link(__MODULE__, opts, name: via(id))
@@ -35,8 +37,8 @@ defmodule Cloud.Server do
     GenServer.cast(via(server_id), {:replicate, list_id, shopping_list, from_server})
   end
 
+  # Server Callbacks
 
-  # server callbacks
   @impl true
   def init(opts) do
     id = Keyword.fetch!(opts, :id)
@@ -70,29 +72,16 @@ defmodule Cloud.Server do
         {:reply, {:error, :leaving}, state}
 
       :active ->
-        primary = Cloud.HashRingManager.get_primary(list_id)
+        case ServerStorage.get(state.cache, state.db, list_id) do
+          {:ok, _existing} ->
+            {:reply, {:error, :already_exists}, state}
 
-        if primary == state.id do
-          case ServerStorage.get(state.cache, state.db, list_id) do
-            {:ok, _existing} ->
-              {:reply, {:error, :already_exists}, state}
+          {:error, :not_found} ->
+            new_list = ListCRDT.new(list_id, metadata.name, state.id)
+            ServerStorage.put(state.cache, state.db, list_id, new_list)
 
-            {:error, :not_found} ->
-              new_list = ListCRDT.new(list_id, metadata.name, state.id)
-
-              ServerStorage.put(state.cache, state.db, list_id, new_list)
-
-              [_me | replicas] = Cloud.HashRingManager.get_preference_list(list_id, 3)
-
-              Enum.each(replicas, fn replica ->
-                Task.start(fn -> replicate(replica, list_id, new_list, state.id) end)
-              end)
-
-              Logger.info("#{state.id}: CREATE '#{list_id}' → replicas: #{inspect(replicas)}")
-              {:reply, {:ok, new_list}, state}
-          end
-        else
-          {:reply, {:error, :wrong_server, primary}, state}
+            Logger.info("#{state.id}: CREATE '#{list_id}'")
+            {:reply, {:ok, new_list}, state}
         end
 
       _ ->
@@ -111,37 +100,23 @@ defmodule Cloud.Server do
         {:reply, {:error, :leaving}, state}
 
       :active ->
-        primary = Cloud.HashRingManager.get_primary(list_id)
+        case ServerStorage.get(state.cache, state.db, list_id) do
+          {:ok, list_crdt} ->
+            new_list = apply_operation(list_crdt, operation, state.id)
+            ServerStorage.put(state.cache, state.db, list_id, new_list)
 
-        if primary == state.id do
-          # primary: write and replicate
-          case ServerStorage.get(state.cache, state.db, list_id) do
-            {:ok, list_crdt} ->
-              new_list = apply_operation(list_crdt, operation, state.id)
+            Logger.info("#{state.id}: PUT '#{list_id}' (op: #{inspect(operation)})")
+            {:reply, {:ok, state.id, new_list}, state}
 
-              ServerStorage.put(state.cache, state.db, list_id, new_list)
-
-              # get replicas from HashRingManager
-              [_me | replicas] = Cloud.HashRingManager.get_preference_list(list_id, 3)
-              Logger.info("#{state.id}: PUT '#{list_id}' (op: #{inspect(operation)}) → replicas: #{inspect(replicas)}")
-
-              Enum.each(replicas, fn replica ->
-                Task.start(fn ->
-                  replicate(replica, list_id, new_list, state.id)
-                end)
-              end)
-
-              {:reply, {:ok, :primary, new_list}, state}
-
-            {:error, :not_found} ->
-              {:reply, {:error, :not_found}, state}
-          end
-        else
-          Logger.warning("#{state.id}: PUT for '#{list_id}', but primary is #{primary}")
-          {:reply, {:error, :wrong_server, primary}, state}
+          {:error, :not_found} ->
+            {:reply, {:error, :not_found}, state}
         end
+
+      _ ->
+        {:reply, {:error, state.status}, state}
     end
   end
+
 
   @impl true
   def handle_call({:get, list_id}, _from, state) do
@@ -176,11 +151,19 @@ defmodule Cloud.Server do
     :ok
   end
 
-
-  # Helper to apply list operations
+  
   defp apply_operation(list, operation, replica_id) do
     case operation do
-      {:add_item, item_data} ->
+      {:add_item, item_id, name, metadata} when is_binary(item_id) and is_binary(name) ->
+        item_data = %{
+          name: name,
+          client_id: replica_id,
+          quantity: Map.get(metadata, :quantity, 1),
+          acquired: Map.get(metadata, :acquired, 0)
+        }
+        ListCRDT.add_item(list, item_data, replica_id)
+
+      {:add_item, item_data} when is_map(item_data) ->
         ListCRDT.add_item(list, item_data, replica_id)
 
       {:remove_item, item_id} ->
@@ -189,15 +172,11 @@ defmodule Cloud.Server do
       {:update_item, item_id, item_data} ->
         ListCRDT.update_item(list, item_id, item_data, replica_id)
 
-      #{:check_item, item_id} ->
-      #  ListCRDT.check_item(list, item_id, replica_id)
+      {:mark_item, item_id} ->
+        ListCRDT.update_item(list, item_id, %{}, replica_id)
 
-      #{:uncheck_item, item_id} ->
-      #  ListCRDT.uncheck_item(list, item_id, replica_id)
-
-      # Direct merge (used on replication)
-      #{:merge, other_list} ->
-      #  ListCRDT.merge(list, other_list)
+      {:unmark_item, item_id} ->
+        ListCRDT.update_item(list, item_id, %{}, replica_id)
     end
   end
 end
