@@ -109,15 +109,17 @@ defmodule Client.Manager do
   def handle_call({:create_list, opts}, _from, state) do
     list_id = UUID.uuid4()
     name = Keyword.get(opts, :name, "Shopping List")
+    operation = {:create_list, %{name: name}}
 
     new_list = ListCRDT.new(list_id, name, state.client_id)
     Storage.put(state.cache, state.db, list_id, new_list)
 
     Logger.info("[Client] Created list '#{list_id}' locally")
 
-    # spawn(fn -> try_sync_create(list_id, new_list) end)
+    new_state = enqueue_sync(state, list_id, operation)
+    GenServer.cast(self(), {:sync_operations, list_id})
 
-    {:reply, {:ok, list_id, new_list}, state}
+    {:reply, {:ok, list_id, new_list}, new_state}
   end
 
 
@@ -308,16 +310,34 @@ defmodule Client.Manager do
 
   defp send_operation_to_server(proxy, list_id, operation) do
     try do
-      case Cloud.Proxy.put(proxy, list_id, operation) do
-        {:ok, _server_id, _crdt} ->
-          :ok
+      case operation do
+        {:create_list, metadata} ->
+          case Cloud.Proxy.create_list(proxy, list_id, metadata) do
+            {:ok, _crdt, _successful_nodes} ->
+              Logger.debug("[Client] List #{list_id} created on server")
+              :ok
 
-        {:error, :not_found} ->
-          Logger.warning("[Client] List #{list_id} not found on server")
-          {:error, :not_found}
+            {:error, :already_exists} ->
+              Logger.debug("[Client] List #{list_id} already exists on server")
+              :ok
 
-        {:error, reason} ->
-          {:error, reason}
+            {:error, reason} ->
+              {:error, reason}
+          end
+
+        # Operações normais (add, remove, update)
+        _ ->
+          case Cloud.Proxy.put(proxy, list_id, operation) do
+            {:ok, _successful_nodes} ->
+              :ok
+
+            {:error, :not_found} ->
+              Logger.warning("[Client] List #{list_id} not found on server")
+              {:error, :not_found}
+
+            {:error, reason} ->
+              {:error, reason}
+          end
       end
     catch
       :exit, reason ->
