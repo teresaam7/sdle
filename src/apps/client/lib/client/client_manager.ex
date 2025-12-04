@@ -9,7 +9,7 @@ defmodule Client.Manager do
     :client_id,
     :cache,
     :db,
-    :sync_queue   # Queue to sync offline operations with servers
+    :sync_queue    # %{list_id => [operations]} -> Queue to sync offline operations with servers
   ]
 
   # Client API -------------------------------------------------------------------------------
@@ -70,57 +70,52 @@ defmodule Client.Manager do
   end
 
 
-"""
-  def create_list(opts \\ []) do
+  # Callbacks -------------------------------------------------------------------------------
+  @impl true
+  def handle_call({:create_list, opts}, _from, state) do
     list_id = UUID.uuid4()
-    metadata = %{
-      name: Keyword.get(opts, :name, "Shopping List")
-    }
+    name = Keyword.get(opts, :name, "Shopping List")
 
-    primary = Cloud.HashRingManager.get_primary(list_id)
+    new_list = ListCRDT.new(list_id, name, state.client_id)
+    Storage.put(state.cache, state.db, list_id, new_list)
 
-    case Cloud.Server.create_list(primary, list_id, metadata) do
-      {:ok, crdt} ->
-        Logger.info("List '#{list_id}' created.")
-        {:ok, list_id, crdt}  # Agora retorna list_id também
+    Logger.info("[Client] Created list '#{list_id}' locally")
 
-      {:error, :already_exists} ->
-        Logger.warning("List '#{list_id}' already exists.")
-        {:error, :already_exists}
+    # spawn(fn -> try_sync_create(list_id, new_list) end)
 
-      error ->
-        Logger.error("Failed to create list: #{inspect(error)}.")
-        error
-    end
+    {:reply, {:ok, list_id, new_list}, state}
   end
 
 
-  def add_item(list_id, item_name, client_id, opts \\ []) do
-    item_data = %{
-      name: item_name,
-      client_id: client_id,
-      quantity: Keyword.get(opts, :quantity, 1),
-      acquired: Keyword.get(opts, :acquired, 0)
-    }
-    operation = {:add_item, item_data}
+  @impl true
+  def handle_call({:add_item, list_id, item_name, opts}, _from, state) do
+    case Storage.get(state.cache, state.db, list_id) do
+      {:ok, list} ->
+        item_data = %{
+          name: item_name,
+          client_id: state.client_id,
+          quantity: Keyword.get(opts, :quantity, 1),
+          acquired: Keyword.get(opts, :acquired, 0)
+        }
+        operation = {:add_item, item_data}
 
-    primary = Cloud.HashRingManager.get_primary(list_id)
+        # Apply locally
+        new_list = ListCRDT.add_item(list, item_data, state.cliend_id)
+        Storage.put(state.cache, state.db, list_id, new_list)
+        Logger.info("[Client] Added '#{item_name}' locally")
 
-    case Cloud.Server.put(primary, list_id, operation) do
-      {:ok, :primary, _crdt} ->
-        Logger.info("Item added.")
-        {:ok, item_name}
+        # new_state = enqueue_sync(state, list_id, operation)
+        # spawn(fn -> try_sync_operations(list_id) end)
+
+        {:reply, {:ok, item_name}, new_state}
 
       {:error, :not_found} ->
-        Logger.error("List '#{list_id}' not found.")
-        {:error, :list_not_found}
-
-      error ->
-        error
+        {:reply, {:error, :list_not_found}, state}
     end
   end
 
 
+"""
   def remove_item(list_id, item_id) do
     primary = Cloud.HashRingManager.get_primary(list_id)
     operation = {:remove_item, item_id}
