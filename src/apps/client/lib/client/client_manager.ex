@@ -114,6 +114,7 @@ defmodule Client.Manager do
     end
   end
 
+
   @impl true
   def handle_call({:remove_item, list_id, item_id}, _from, state) do
     case Storage.get(state.cache, state.db, list_id) do
@@ -134,6 +135,47 @@ defmodule Client.Manager do
   end
 
 
+  @impl true
+  def handle_call({:update_item, list_id, item_id, opts}, _from, state) do
+    case Storage.get(state.cache, state.db, list_id) do
+      {:ok, list} ->
+        item_data =
+          opts
+          |> Keyword.take([:item_name, :incremented_quantity, :decremented_quantity,
+                           :incremented_acquired, :decremented_acquired])
+          |> Enum.into(%{})
+
+        operation = {:update_item, item_id, item_data}
+
+        new_list = ListCRDT.update_item(list, item_id, item_data, state.client_id)
+        Storage.put(state.cache, state.db, list_id, new_list)
+
+        new_state = enqueue_sync(state, list_id, operation)
+        #spawn(fn -> try_sync_operations(list_id) end)
+
+        {:reply, {:ok, item_id}, new_state}
+
+      {:error, :not_found} ->
+        {:reply, {:error, :list_not_found}, state}
+    end
+  end
+
+
+  @impl true
+  def handle_call({:get_list, list_id}, _from, state) do
+    list = Storage.get(state.cache, state.db, list_id)
+    {:reply, list, state}
+  end
+
+
+  @impl true
+  def terminate(_reason, state) do
+    CubDB.stop(state.db)
+    :ets.delete(state.cache)
+    :ok
+  end
+
+  
   # Auxiliar functions ---------------------------------------------------------------------
   defp enqueue_sync(state, list_id, operation) do
     sync_item = {operation, :os.system_time(:millisecond)}
@@ -145,35 +187,4 @@ defmodule Client.Manager do
 
     %{state | sync_queue: Map.put(state.sync_queue, list_id, new_queue)}
   end
-
-"""
-  def update_item(list_id, item_id, opts \\ []) do
-    item_data =
-      opts
-      |> Keyword.take([:item_name, :client_id, :incremented_quantity, :decremented_quantity, :incremented_acquired, :decremented_acquired])
-      |> Enum.into(%{})
-
-    operation = {:update_item, item_id, item_data}
-
-    primary = Cloud.HashRingManager.get_primary(list_id)
-
-    Cloud.Server.put(primary, list_id, operation)
-  end
-
-
-  # Auxiliar functions to see the shopping list
-  def get_list(list_id) do
-    primary = Cloud.HashRingManager.get_primary(list_id)
-
-    case Cloud.Server.get(primary, list_id) do
-      {:ok, shopping_list} ->
-        #Logger.info("List '#{list_id}' retrieved.")
-        {:ok, shopping_list}
-
-      {:error, :not_found} ->
-        #Logger.error("List '#{list_id}' not found.")
-        {:error, :not_found}
-    end
-  end
-"""
 end
