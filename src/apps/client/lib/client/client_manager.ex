@@ -38,8 +38,14 @@ defmodule Client.Manager do
     GenServer.call(__MODULE__, {:get_list, list_id}, 5_000)
   end
 
+  @doc "Get list from servers and merge with local list."
   def sync_list(list_id) do
     GenServer.call(__MODULE__, {:sync_list, list_id}, 15_000)
+  end
+
+  @doc "Trigger sync of pending operations for a list to servers."
+  def sync_operations(list_id) do
+    GenServer.cast(__MODULE__, {:sync_operations, list_id})
   end
 
   def inspect_list(list_id) do
@@ -91,6 +97,8 @@ defmodule Client.Manager do
 
     # Load from disk
     Storage.load_all(state.cache, state.db)
+
+    # schedule_periodic_sync()
 
     Logger.info("Client #{client_id} started (local-first mode)")
     {:ok, state}
@@ -195,6 +203,60 @@ defmodule Client.Manager do
 
 
   @impl true
+  def handle_call({:sync_list, list_id}, _from, state) do
+    case Storage.get(state.cache, state.db, list_id) do
+      {:ok, local_list} ->
+        proxy = Cloud.Proxy.Supervisor.random_proxy()
+
+        case Cloud.Proxy.get(proxy, list_id) do
+          {:ok, server_list} ->
+            # CRDT merge
+            merged = ListCRDT.merge(local_list, server_list)
+            Storage.put(state.cache, state.db, list_id, merged)
+
+            # Push merged back to server
+            Cloud.Proxy.put(proxy, list_id, {:merge, merged})
+
+            Logger.info("[Client] Synced list #{list_id}")
+            {:reply, {:ok, merged}, state}
+
+          {:error, :not_found} ->
+            # Create shopping list on server
+            metadata = %{name: local_list.name_lww.value}
+            Cloud.Proxy.create_list(proxy, list_id, metadata)
+
+            {:reply, {:ok, local_list}, state}
+
+          error ->
+            Logger.warning("[Client] Sync failed: #{inspect(error)}")
+            {:reply, {:error, :sync_failed}, state}
+        end
+
+      {:error, :not_found} ->
+        {:reply, {:error, :list_not_found}, state}
+    end
+  end
+
+
+  @impl true
+  def handle_cast({:sync_operations, list_id}, state) do
+    case Map.get(state.sync_queue, list_id) do
+      nil ->
+        {:noreply, state}
+
+      [] ->
+        {:noreply, state}
+
+      operations ->
+        Logger.debug("[Client] Syncing #{length(operations)} operations for #{list_id}")
+        new_state = try_sync_operations(state, list_id, operations)
+
+        {:noreply, new_state}
+    end
+  end
+
+
+  @impl true
   def terminate(_reason, state) do
     CubDB.stop(state.db)
     :ets.delete(state.cache)
@@ -212,5 +274,55 @@ defmodule Client.Manager do
       |> Kernel.++([sync_item])
 
     %{state | sync_queue: Map.put(state.sync_queue, list_id, new_queue)}
+  end
+
+
+  defp try_sync_operations(state, list_id, operations) do
+    proxy = Cloud.Proxy.Supervisor.random_proxy()
+
+    {successful, failed} =
+      Enum.reduce(operations, {[], []}, fn {operation, timestamp}, {acc_success, acc_fail} ->
+        case send_operation_to_server(proxy, list_id, operation) do
+          :ok ->
+            Logger.debug("[Client] Synced operation: #{inspect(operation)}")
+            {acc_success ++ [{operation, timestamp}], acc_fail}
+
+          {:error, reason} ->
+            Logger.warning("[Client] Failed to sync operation: #{inspect(reason)}")
+            {acc_success, acc_fail ++ [{operation, timestamp}]}
+        end
+      end)
+
+    Logger.info("[Client] Sync result: #{length(successful)} succeeded, #{length(failed)} failed")
+
+    # Update queue with the operations that failed
+    new_queue = if length(failed) > 0 do
+      Map.put(state.sync_queue, list_id, failed)
+    else
+      Map.delete(state.sync_queue, list_id)
+    end
+
+    %{state | sync_queue: new_queue}
+  end
+
+
+  defp send_operation_to_server(proxy, list_id, operation) do
+    try do
+      case Cloud.Proxy.put(proxy, list_id, operation) do
+        {:ok, _server_id, _crdt} ->
+          :ok
+
+        {:error, :not_found} ->
+          Logger.warning("[Client] List #{list_id} not found on server")
+          {:error, :not_found}
+
+        {:error, reason} ->
+          {:error, reason}
+      end
+    catch
+      :exit, reason ->
+        Logger.error("[Client] Server unreachable: #{inspect(reason)}")
+        {:error, :server_unavailable}
+    end
   end
 end
