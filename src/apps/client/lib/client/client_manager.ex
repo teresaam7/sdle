@@ -2,8 +2,8 @@ defmodule Client.Manager do
   use GenServer
   require Logger
 
-  alias Common.Storage
   alias ShopListCore.ListCRDT
+  alias ShopListCore.Storage
 
   defstruct [
     :client_id,
@@ -72,6 +72,32 @@ defmodule Client.Manager do
 
   # Callbacks -------------------------------------------------------------------------------
   @impl true
+  def init(opts) do
+    client_id = Keyword.fetch!(opts, :client_id)
+
+    # Setup storage
+    cache = :ets.new(:client_cache, [:set, :protected, read_concurrency: true])
+
+    db_path = "data/client_#{client_id}"
+    File.mkdir_p!(db_path)
+    {:ok, db} = CubDB.start_link(data_dir: db_path)
+
+    state = %__MODULE__{
+      client_id: client_id,
+      cache: cache,
+      db: db,
+      sync_queue: %{} #:queue.new()
+    }
+
+    # Load from disk
+    Storage.load_all(state.cache, state.db)
+
+    Logger.info("Client #{client_id} started (local-first mode)")
+    {:ok, state}
+  end
+
+
+  @impl true
   def handle_call({:create_list, opts}, _from, state) do
     list_id = UUID.uuid4()
     name = Keyword.get(opts, :name, "Shopping List")
@@ -100,7 +126,7 @@ defmodule Client.Manager do
         operation = {:add_item, item_data}
 
         # Apply locally
-        new_list = ListCRDT.add_item(list, item_data, state.cliend_id)
+        new_list = ListCRDT.add_item(list, item_data, state.client_id)
         Storage.put(state.cache, state.db, list_id, new_list)
         Logger.info("[Client] Added '#{item_name}' locally")
 
@@ -175,7 +201,7 @@ defmodule Client.Manager do
     :ok
   end
 
-  
+
   # Auxiliar functions ---------------------------------------------------------------------
   defp enqueue_sync(state, list_id, operation) do
     sync_item = {operation, :os.system_time(:millisecond)}

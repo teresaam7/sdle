@@ -44,7 +44,9 @@ defmodule Cloud.Server do
     id = Keyword.fetch!(opts, :id)
     port = Keyword.fetch!(opts, :port)
 
+    # Setup storage
     cache = :ets.new(:storage, [:set, :protected, read_concurrency: true])
+
     db_path = "data/server_#{id}"
     File.mkdir_p!(db_path)
     {:ok, db} = CubDB.start_link(data_dir: db_path)

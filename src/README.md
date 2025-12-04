@@ -4,6 +4,7 @@
 # In src
 
 mix deps.get    # instala dependências
+mix deps.compile
 
 mix clean       # limpar 
 mix compile     # compila o código

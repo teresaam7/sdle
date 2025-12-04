@@ -1,5 +1,5 @@
 # lib/client/client_storage.ex
-defmodule Common.Storage do
+defmodule ShopListCore.Storage do
   @moduledoc """
   Operations for storage.
   Handles cache (ETS) + persistence (CubDB).
