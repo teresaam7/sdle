@@ -8,10 +8,11 @@ defmodule Cloud.Server do
   require Logger
 
   alias ShopListCore.ListCRDT
+  alias Cloud.ServerStorage
 
-  defstruct [:id, :port, :data, :status]
+  defstruct [:id, :port, :cache, :db, :status]
 
-  # Client API
+  # Server API
 
   def start_link(opts) do
     id = Keyword.fetch!(opts, :id)
@@ -42,18 +43,26 @@ defmodule Cloud.Server do
   def init(opts) do
     id = Keyword.fetch!(opts, :id)
     port = Keyword.fetch!(opts, :port)
-    data = :ets.new(:storage, [:set, :protected, read_concurrency: true])
+
+    # Setup storage
+    cache = :ets.new(:storage, [:set, :protected, read_concurrency: true])
+
+    db_path = "data/server_#{id}"
+    File.mkdir_p!(db_path)
+    {:ok, db} = CubDB.start_link(data_dir: db_path)
 
     state = %__MODULE__{
       id: id,
       port: port,
-      data: data,
+      cache: cache,
+      db: db,
       status: :active
     }
 
     Logger.info("Server #{id} started at port #{port}")
     {:ok, state}
   end
+
 
   @impl true
   def handle_call({:create_list, list_id, metadata}, _from, state) do
@@ -65,13 +74,13 @@ defmodule Cloud.Server do
         {:reply, {:error, :leaving}, state}
 
       :active ->
-        case :ets.lookup(state.data, list_id) do
-          [{^list_id, _existing}] ->
+        case ServerStorage.get(state.cache, state.db, list_id) do
+          {:ok, _existing} ->
             {:reply, {:error, :already_exists}, state}
 
-          [] ->
+          {:error, :not_found} ->
             new_list = ListCRDT.new(list_id, metadata.name, state.id)
-            :ets.insert(state.data, {list_id, new_list})
+            ServerStorage.put(state.cache, state.db, list_id, new_list)
 
             Logger.info("#{state.id}: CREATE '#{list_id}'")
             {:reply, {:ok, new_list}, state}
@@ -81,6 +90,7 @@ defmodule Cloud.Server do
         {:reply, {:error, state.status}, state}
     end
   end
+
 
   @impl true
   def handle_call({:put, list_id, operation}, _from, state) do
@@ -92,16 +102,15 @@ defmodule Cloud.Server do
         {:reply, {:error, :leaving}, state}
 
       :active ->
-        case :ets.lookup(state.data, list_id) do
-          [{^list_id, existing_crdt}] ->
-            new_list = apply_operation(existing_crdt, operation, state.id)
-            :ets.insert(state.data, {list_id, new_list})
+        case ServerStorage.get(state.cache, state.db, list_id) do
+          {:ok, list_crdt} ->
+            new_list = apply_operation(list_crdt, operation, state.id)
+            ServerStorage.put(state.cache, state.db, list_id, new_list)
 
-            # ✅ MUDANÇA: Remove replicação manual
             Logger.info("#{state.id}: PUT '#{list_id}' (op: #{inspect(operation)})")
             {:reply, {:ok, state.id, new_list}, state}
 
-          [] ->
+          {:error, :not_found} ->
             {:reply, {:error, :not_found}, state}
         end
 
@@ -110,34 +119,40 @@ defmodule Cloud.Server do
     end
   end
 
+
   @impl true
   def handle_call({:get, list_id}, _from, state) do
-    result = case :ets.lookup(state.data, list_id) do
-      [{^list_id, shopping_list}] ->
-        Logger.debug("#{state.id}: GET '#{list_id}' → found")
-        {:ok, shopping_list}
+    result = case ServerStorage.get(state.cache, state.db, list_id) do
+        {:ok, shopping_list} ->
+          Logger.debug("#{state.id}: GET '#{list_id}' → found")
+          {:ok, shopping_list}
 
-      [] ->
-        Logger.debug("#{state.id}: GET '#{list_id}' → not found")
-        {:error, :not_found}
-    end
+        {:error, :not_found} ->
+          Logger.debug("#{state.id}: GET '#{list_id}' → not found")
+          {:error, :not_found}
+      end
 
     {:reply, result, state}
   end
 
+
   @impl true
   def handle_cast({:replicate, list_id, shopping_list, from_server}, state) do
-    :ets.insert(state.data, {list_id, shopping_list})
+    ServerStorage.put(state.cache, state.db, list_id, shopping_list)
+
     Logger.info("#{state.id}: REPLICA '#{list_id}' (from #{from_server})")
     {:noreply, state}
   end
 
+
   @impl true
   def terminate(reason, state) do
     Logger.info("#{state.id}: Terminated (#{inspect(reason)})")
-    :ets.delete(state.data)
+    CubDB.stop(state.db)
+    :ets.delete(state.cache)
     :ok
   end
+
 
   defp apply_operation(list, operation, replica_id) do
     case operation do
