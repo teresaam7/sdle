@@ -62,3 +62,28 @@ list_id = "COLAR_UUID_AQUI"
 Client.Manager.inspect_list(list_id)
 ```
 
+
+## Interface
+
+### Start Servers (Terminal 1)
+**Bash:**
+```bash
+cd src/apps/cloud
+iex --name cloud@127.0.0.1 -S mix
+```
+The cloud application will start multiple storage servers, proxies, and the gossip protocol automatically.
+
+### Start Interface (Terminal 2)
+**Bash:**
+```bash
+cd src/apps/client
+iex -S mix
+```
+**Elixir:**
+```elixir
+iex> Client.demo()
+```
+
+
+
+
