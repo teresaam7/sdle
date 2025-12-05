@@ -33,7 +33,8 @@ defmodule ShopListCore.ListCRDT do
 
 
   def add_item(list, item_data, replica_id) do
-    item = ItemCRDT.new(item_data.name, item_data.quantity, item_data.client_id)
+    item_id = Map.get(item_data, :id)  
+    item = ItemCRDT.new(item_data.name, item_data.quantity, item_data.client_id, item_id)
 
     %{list |
       items: Map.put(list.items, item.id, item),

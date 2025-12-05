@@ -16,9 +16,9 @@ defmodule ShopListCore.ItemCRDT do
   ]
 
 
-  def new(name, quantity, client_id) do
+  def new(name, quantity, client_id, id \\ nil) do
     %__MODULE__{
-      id: UUID.uuid4(),
+      id: id || UUID.uuid4(), 
       name_lww: LWWRegister.new(name, 0),
       quantity_pn: PNCounter.new() |> PNCounter.increment(client_id, quantity),
       acquired_pn: PNCounter.new(),

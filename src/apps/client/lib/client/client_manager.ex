@@ -129,7 +129,9 @@ defmodule Client.Manager do
   def handle_call({:add_item, list_id, item_name, opts}, _from, state) do
     case Storage.get(state.cache, state.db, list_id) do
       {:ok, list} ->
+        item_id = UUID.uuid4()  
         item_data = %{
+          id: item_id,
           name: item_name,
           client_id: state.client_id,
           quantity: Keyword.get(opts, :quantity, 1),
