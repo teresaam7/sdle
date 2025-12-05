@@ -5,6 +5,8 @@ defmodule Client.Manager do
   alias ShopListCore.ListCRDT
   alias ShopListCore.Storage
 
+  @cloud_node :"cloud@127.0.0.1"
+
   defstruct [
     :client_id,
     :cache,
@@ -208,16 +210,16 @@ defmodule Client.Manager do
   def handle_call({:sync_list, list_id}, _from, state) do
     case Storage.get(state.cache, state.db, list_id) do
       {:ok, local_list} ->
-        proxy = Cloud.Proxy.Supervisor.random_proxy()
+        proxy = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [])
 
-        case Cloud.Proxy.get(proxy, list_id) do
+        case :rpc.call(@cloud_node, Cloud.Proxy, :get, [proxy, list_id]) do
           {:ok, server_list} ->
             # CRDT merge
             merged = ListCRDT.merge(local_list, server_list)
             Storage.put(state.cache, state.db, list_id, merged)
 
             # Push merged back to server
-            Cloud.Proxy.put(proxy, list_id, {:merge, merged})
+            :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :put, [proxy, list_id, {:merge, merged}])
 
             Logger.info("[Client] Synced list #{list_id}")
             {:reply, {:ok, merged}, state}
@@ -225,7 +227,7 @@ defmodule Client.Manager do
           {:error, :not_found} ->
             # Create shopping list on server
             metadata = %{name: local_list.name_lww.value}
-            Cloud.Proxy.create_list(proxy, list_id, metadata)
+            :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :create_list, [proxy, list_id, metadata])
 
             {:reply, {:ok, local_list}, state}
 
@@ -238,9 +240,9 @@ defmodule Client.Manager do
         # Não tem localmente? Tentar buscar do servidor
         Logger.info("[Client] List not found locally, fetching from server")
 
-        proxy = Cloud.Proxy.Supervisor.random_proxy()
+        proxy = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [])
 
-        case Cloud.Proxy.get(proxy, list_id) do
+        case :rpc.call(@cloud_node, Cloud.Proxy, :get, [proxy, list_id]) do
           {:ok, server_list} ->
             Storage.put(state.cache, state.db, list_id, server_list)
             Logger.info("[Client] Fetched and saved list #{list_id}")
@@ -294,7 +296,7 @@ defmodule Client.Manager do
 
 
   defp try_sync_operations(state, list_id, operations) do
-    proxy = Cloud.Proxy.Supervisor.random_proxy()
+    proxy = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [])
 
     {successful, failed} =
       Enum.reduce(operations, {[], []}, fn {operation, timestamp}, {acc_success, acc_fail} ->
@@ -323,12 +325,10 @@ defmodule Client.Manager do
 
 
   defp send_operation_to_server(proxy, list_id, operation) do
-    cloud_node = :"cloud@127.0.0.1"
-
     try do
       case operation do
         {:create_list, metadata} ->
-          case :rpc.call(cloud_node, Cloud.Proxy, :create_list, [proxy, list_id, metadata]) do
+          case :rpc.call(@cloud_node, Cloud.Proxy, :create_list, [proxy, list_id, metadata]) do
             {:ok, _crdt, _successful_nodes} ->
               Logger.debug("[Client] List #{list_id} created on server")
               :ok
@@ -343,7 +343,7 @@ defmodule Client.Manager do
 
         # Other operations (add, remove, update)
         _ ->
-          case :rpc.call(cloud_node, Cloud.Proxy, :put, [proxy, list_id, operation]) do
+          case :rpc.call(@cloud_node, Cloud.Proxy, :put, [proxy, list_id, operation]) do
             {:ok, _successful_nodes} ->
               :ok
 
