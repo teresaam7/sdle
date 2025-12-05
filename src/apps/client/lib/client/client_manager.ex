@@ -235,7 +235,21 @@ defmodule Client.Manager do
         end
 
       {:error, :not_found} ->
-        {:reply, {:error, :list_not_found}, state}
+        # Não tem localmente? Tentar buscar do servidor
+        Logger.info("[Client] List not found locally, fetching from server")
+
+        proxy = Cloud.Proxy.Supervisor.random_proxy()
+
+        case Cloud.Proxy.get(proxy, list_id) do
+          {:ok, server_list} ->
+            Storage.put(state.cache, state.db, list_id, server_list)
+            Logger.info("[Client] Fetched and saved list #{list_id}")
+            {:reply, {:ok, server_list}, state}
+
+          error ->
+            Logger.warning("[Client] Failed to fetch: #{inspect(error)}")
+            {:reply, {:error, :list_not_found}, state}
+        end
     end
   end
 
@@ -309,10 +323,12 @@ defmodule Client.Manager do
 
 
   defp send_operation_to_server(proxy, list_id, operation) do
+    cloud_node = :"cloud@127.0.0.1"
+
     try do
       case operation do
         {:create_list, metadata} ->
-          case Cloud.Proxy.create_list(proxy, list_id, metadata) do
+          case :rpc.call(cloud_node, Cloud.Proxy, :create_list, [proxy, list_id, metadata]) do
             {:ok, _crdt, _successful_nodes} ->
               Logger.debug("[Client] List #{list_id} created on server")
               :ok
@@ -325,9 +341,9 @@ defmodule Client.Manager do
               {:error, reason}
           end
 
-        # Operações normais (add, remove, update)
+        # Other operations (add, remove, update)
         _ ->
-          case Cloud.Proxy.put(proxy, list_id, operation) do
+          case :rpc.call(cloud_node, Cloud.Proxy, :put, [proxy, list_id, operation]) do
             {:ok, _successful_nodes} ->
               :ok
 
@@ -345,4 +361,5 @@ defmodule Client.Manager do
         {:error, :server_unavailable}
     end
   end
+
 end
