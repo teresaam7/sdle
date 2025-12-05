@@ -11,7 +11,7 @@ defmodule Cloud.Replication.AntiEntropy do
   alias Cloud.{HashRingManager, Server, ServerStorage}
   alias ShopListCore.ListCRDT
 
-  @sync_interval :timer.minutes(5)
+  @sync_interval :timer.minutes(1)
   #@batch_size 100
 
   defstruct [

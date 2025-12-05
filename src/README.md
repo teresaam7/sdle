@@ -73,17 +73,26 @@ iex --name cloud@127.0.0.1 -S mix
 ```
 The cloud application will start multiple storage servers, proxies, and the gossip protocol automatically.
 
-### Start Interface (Terminal 2)
+### Alice (Terminal 2)
 **Bash:**
 ```bash
 cd src/apps/client
-iex -S mix
+iex --name alice@127.0.0.1 -S mix
 ```
 **Elixir:**
 ```elixir
-iex> Client.demo()
+Client.demo()
 ```
 
-
+### Bob (Terminal 3)
+**Bash:**
+```bash
+cd src/apps/client
+iex --name bob@127.0.0.1 -S mix
+```
+**Elixir:**
+```elixir
+Client.demo()
+```
 
 
