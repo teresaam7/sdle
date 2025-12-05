@@ -100,7 +100,7 @@ defmodule Client.Manager do
     # Load from disk
     Storage.load_all(state.cache, state.db)
 
-    # schedule_periodic_sync()
+    schedule_periodic_sync()
 
     Logger.info("Client #{client_id} started (local-first mode)")
     {:ok, state}
@@ -275,6 +275,24 @@ defmodule Client.Manager do
 
 
   @impl true
+  def handle_info(:periodic_sync, state) do
+    Logger.debug("BIP")
+    if map_size(state.sync_queue) > 0 do
+      Logger.debug("[Client] Auto-sync: #{map_size(state.sync_queue)} lists pending")
+
+      Enum.each(state.sync_queue, fn {list_id, operations} ->
+        if length(operations) > 0 do
+          GenServer.cast(self(), {:sync_operations, list_id})
+        end
+      end)
+    end
+
+    schedule_periodic_sync()
+    {:noreply, state}
+  end
+
+
+  @impl true
   def terminate(_reason, state) do
     CubDB.stop(state.db)
     :ets.delete(state.cache)
@@ -360,6 +378,10 @@ defmodule Client.Manager do
         Logger.error("[Client] Server unreachable: #{inspect(reason)}")
         {:error, :server_unavailable}
     end
+  end
+
+  defp schedule_periodic_sync do
+    Process.send_after(self(), :periodic_sync, 15_000)
   end
 
 end
