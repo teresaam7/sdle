@@ -140,7 +140,8 @@ defmodule Cloud.Server do
   def handle_cast({:replicate, list_id, shopping_list, from_server}, state) do
     ServerStorage.put(state.cache, state.db, list_id, shopping_list)
 
-    Logger.info("#{state.id}: REPLICA '#{list_id}' (from #{from_server})")
+    source = if from_server == :anti_entropy, do: "anti-entropy", else: from_server
+    Logger.info("#{state.id}: REPLICA '#{list_id}' (from #{source})")
     {:noreply, state}
   end
 
