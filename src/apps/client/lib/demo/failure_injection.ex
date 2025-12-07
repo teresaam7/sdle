@@ -11,69 +11,6 @@ defmodule Demo.FailureInjection do
   @proxies [:proxy1, :proxy2, :proxy3]
 
 
-
-  # ============================================================================
-  # SERVER FAILURES
-  # ============================================================================
-
-  defp kill_server_interactive do
-    IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
-    IO.puts("║                    KILL SERVER                            ║")
-    IO.puts("╚═══════════════════════════════════════════════════════════╝")
-
-    display_server_list()
-
-    server = IO.gets("\nEnter server to kill (e.g., server2): ") |> String.trim() |> String.to_atom()
-
-    if server in @servers do
-      case kill_server(server) do
-        :ok ->
-          IO.puts("\n✓ Server #{server} killed successfully")
-          IO.puts("\nObserve:")
-          IO.puts("  • Gossip will detect failure (may take ~10s)")
-          IO.puts("  • Other servers continue serving requests")
-          IO.puts("  • Hinted handoff queues operations for #{server}")
-          IO.puts("  • System maintains availability via quorum")
-        {:error, reason} ->
-          IO.puts("\n✗ Failed to kill server: #{inspect(reason)}")
-      end
-    else
-      IO.puts("\n✗ Invalid server name")
-    end
-
-    IO.gets("\nPress Enter to continue...")
-  end
-
-  defp restart_server_interactive do
-    IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
-    IO.puts("║                  RESTART SERVER                           ║")
-    IO.puts("╚═══════════════════════════════════════════════════════════╝")
-
-    display_server_list()
-
-    server = IO.gets("\nEnter server to restart (e.g., server2): ") |> String.trim() |> String.to_atom()
-
-    if server in @servers do
-      IO.puts("\nRestarting #{server}...")
-
-      case restart_server(server) do
-        :ok ->
-          IO.puts("✓ Server #{server} restarted successfully")
-          IO.puts("\nObserve:")
-          IO.puts("  • Server rejoins gossip membership")
-          IO.puts("  • Hinted handoff delivers queued operations")
-          IO.puts("  • Anti-entropy syncs any missed updates")
-          IO.puts("  • Hash ring rebalances")
-        {:error, reason} ->
-          IO.puts("✗ Failed to restart server: #{inspect(reason)}")
-      end
-    else
-      IO.puts("\n✗ Invalid server name")
-    end
-
-    IO.gets("\nPress Enter to continue...")
-  end
-
   def kill_server(server_id) do
     try do
       result = :rpc.call(@cloud_node, Supervisor, :terminate_child, [Cloud.Supervisor, server_id])
@@ -148,7 +85,7 @@ defmodule Demo.FailureInjection do
           {:error, error}
       end
     catch
-      kind, reason ->
+      _kind, reason ->
         {:error, {:exception, reason}}
     end
   end
@@ -181,7 +118,7 @@ defmodule Demo.FailureInjection do
           {:error, error}
       end
     catch
-      kind, reason ->
+      _kind, reason ->
         {:error, {:exception, reason}}
     end
   end
@@ -236,18 +173,4 @@ defmodule Demo.FailureInjection do
     end)
   end
 
-
-
-  # ============================================================================
-  # HELPERS
-  # ============================================================================
-
-  defp display_server_list do
-    IO.puts("\nAvailable servers:")
-    Enum.each(@servers, fn server ->
-      status = get_server_status(server)
-      icon = if status == :alive, do: "✓", else: "✗"
-      IO.puts("  #{icon} #{server}")
-    end)
-  end
 end

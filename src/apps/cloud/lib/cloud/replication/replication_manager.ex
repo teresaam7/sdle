@@ -141,7 +141,7 @@ defmodule Cloud.Replication.ReplicationManager do
           {:ok, node_value} ->
             if needs_repair?(node_value, canonical_value) do
               Logger.debug("Repairing node #{node} for list #{list_id}")
-              Server.replicate(node, list_id, canonical_value, :read_repair)
+              Cloud.Server.replicate(node, list_id, canonical_value, :read_repair)
             end
           _ -> :ok
         end

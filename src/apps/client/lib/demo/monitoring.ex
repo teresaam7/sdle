@@ -155,7 +155,7 @@ defmodule Demo.Monitoring do
     menu()
   end
 
-  defp anti_entropy_status do
+  def anti_entropy_status do
     IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
     IO.puts("║                ANTI-ENTROPY STATUS                        ║")
     IO.puts("╚═══════════════════════════════════════════════════════════╝")

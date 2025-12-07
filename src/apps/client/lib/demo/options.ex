@@ -4,7 +4,7 @@ defmodule Demo.Options do
   """
 
   alias Cloud.Replication.AntiEntropy
-  alias Demo.{Menus, Helpers}
+  alias Demo.Menus
 
 
   @servers [:server1, :server2, :server3, :server4, :server5]

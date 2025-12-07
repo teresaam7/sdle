@@ -184,7 +184,7 @@ defmodule Client.Manager do
           |> Keyword.take([:item_name, :incremented_quantity, :decremented_quantity,
                            :incremented_acquired, :decremented_acquired])
           |> Enum.into(%{})
-          |> Map.put(:client_id, state.client_id) 
+          |> Map.put(:client_id, state.client_id)
 
         operation = {:update_item, item_id, item_data}
 

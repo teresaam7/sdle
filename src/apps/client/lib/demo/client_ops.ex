@@ -62,27 +62,6 @@ defmodule Demo.ClientOps do
     end
   end
 
-  defp start_client(current_client_id) do
-    client_id = IO.gets("\nEnter new client ID (e.g., alice): ") |> String.trim()
-
-    case ClientManager.start_link(client_id: client_id) do
-      {:ok, _} ->
-        IO.puts("✓ Client '#{client_id}' started successfully")
-        IO.puts("\nDo you want to switch to this client? (y/n): ")
-        case IO.gets("") |> String.trim() |> String.downcase() do
-          "y" -> show_menu(client_id)
-          _ -> show_menu(current_client_id)
-        end
-      {:error, {:already_started, _}} ->
-        IO.puts("⚠ Client already running")
-        Process.sleep(500)
-        show_menu(current_client_id)
-      error ->
-        IO.puts("✗ Error: #{inspect(error)}")
-        Process.sleep(500)
-        show_menu(current_client_id)
-    end
-  end
 
   defp create_list(client_id) do
     name = IO.gets("\nEnter list name: ") |> String.trim()

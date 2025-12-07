@@ -4,9 +4,7 @@ defmodule Demo.TUI do
   Main entry point for the demo interface.
   """
 
-  alias Demo.{Menus, QuickDemo, ClientOps, Monitoring, Options, Visualizations}
-
-  @clients [:alice, :bob, :charlie]
+  alias Demo.{Menus, ClientOps, Monitoring, Options, Visualizations}
 
   def start do
     IO.puts("\n")

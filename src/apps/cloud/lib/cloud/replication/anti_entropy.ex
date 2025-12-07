@@ -8,7 +8,7 @@ defmodule Cloud.Replication.AntiEntropy do
   use GenServer
   require Logger
 
-  alias Cloud.{HashRingManager, Server, ServerStorage}
+  alias Cloud.{HashRingManager, Server}
   alias ShopListCore.ListCRDT
 
   @sync_interval :timer.minutes(1)
