@@ -82,14 +82,20 @@ defmodule Demo.ClientOps do
     list_id = IO.gets("\nEnter list ID: ") |> String.trim()
     item_name = IO.gets("Enter item name: ") |> String.trim()
     quantity_str = IO.gets("Enter quantity (default 1): ") |> String.trim()
+    acquired_str = IO.gets("Enter acquired amount (default 0): ") |> String.trim()
 
     quantity = case Integer.parse(quantity_str) do
       {num, _} -> num
       _ -> 1
     end
 
-    case ClientManager.add_item(list_id, item_name, quantity: quantity) do
-      {:ok, _} -> IO.puts("✓ Item '#{item_name}' added (qty: #{quantity})")
+    acquired = case Integer.parse(acquired_str) do
+      {num, _} -> num
+      _ -> 0
+    end
+
+    case ClientManager.add_item(list_id, item_name, quantity: quantity, acquired: acquired) do
+      {:ok, _} -> IO.puts("✓ Item '#{item_name}' added (qty: #{quantity}, acquired: #{acquired})")
       error -> IO.puts("✗ Error: #{inspect(error)}")
     end
 
@@ -107,7 +113,10 @@ defmodule Demo.ClientOps do
         |> Enum.with_index(1)
         |> Enum.each(fn {{item_id, item}, idx} ->
           qty = ShopListCore.PNCounter.value(item.quantity_pn)
-          IO.puts("  #{idx}. #{item.name_lww.value} (qty: #{qty}) [ID: #{item_id}]")
+          acq = ShopListCore.PNCounter.value(item.acquired_pn)
+          checked = ShopListCore.EWFlag.value(item.checked_ew)
+          check_icon = if checked, do: "✓", else: "○"
+          IO.puts("  #{idx}. #{check_icon} #{item.name_lww.value} (qty: #{qty}, acquired: #{acq}) [ID: #{item_id}]")
         end)
 
         item_id = IO.gets("\nEnter item ID to remove: ") |> String.trim()
@@ -134,22 +143,54 @@ defmodule Demo.ClientOps do
         |> Enum.with_index(1)
         |> Enum.each(fn {{item_id, item}, idx} ->
           qty = ShopListCore.PNCounter.value(item.quantity_pn)
-          IO.puts("  #{idx}. #{item.name_lww.value} (qty: #{qty}) [ID: #{item_id}]")
+          acq = ShopListCore.PNCounter.value(item.acquired_pn)
+          checked = ShopListCore.EWFlag.value(item.checked_ew)
+          check_icon = if checked, do: "✓", else: "○"
+          IO.puts("  #{idx}. #{check_icon} #{item.name_lww.value} (qty: #{qty}, acquired: #{acq}) [ID: #{item_id}]")
         end)
 
         item_id = IO.gets("\nEnter item ID to update: ") |> String.trim()
         IO.puts("\nUpdate options:")
         IO.puts("  1. Increment quantity")
         IO.puts("  2. Decrement quantity")
+        IO.puts("  3. Increment acquired")
+        IO.puts("  4. Decrement acquired")
+        IO.puts("  5. Toggle checked status")
 
         choice = IO.gets("Select: ") |> String.trim()
-        amount_str = IO.gets("Amount: ") |> String.trim()
-
-        {amount, _} = Integer.parse(amount_str)
 
         opts = case choice do
-          "1" -> [incremented_quantity: amount, client_id: client_id]
-          "2" -> [decremented_quantity: amount, client_id: client_id]
+          "1" ->
+            amount_str = IO.gets("Amount: ") |> String.trim()
+            {amount, _} = Integer.parse(amount_str)
+            [incremented_quantity: amount, client_id: client_id]
+
+          "2" ->
+            amount_str = IO.gets("Amount: ") |> String.trim()
+            {amount, _} = Integer.parse(amount_str)
+            [decremented_quantity: amount, client_id: client_id]
+
+          "3" ->
+            amount_str = IO.gets("Amount: ") |> String.trim()
+            {amount, _} = Integer.parse(amount_str)
+            [incremented_acquired: amount, client_id: client_id]
+
+          "4" ->
+            amount_str = IO.gets("Amount: ") |> String.trim()
+            {amount, _} = Integer.parse(amount_str)
+            [decremented_acquired: amount, client_id: client_id]
+
+          "5" ->
+            # Get current checked status
+            item = Map.get(list.items, item_id)
+            is_checked = ShopListCore.EWFlag.value(item.checked_ew)
+
+            if is_checked do
+              [disable_checked: true, client_id: client_id]
+            else
+              [enable_checked: true, client_id: client_id]
+            end
+
           _ -> []
         end
 

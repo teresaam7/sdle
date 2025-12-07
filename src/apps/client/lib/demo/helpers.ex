@@ -22,9 +22,10 @@ defmodule Demo.Helpers do
           |> Enum.each(fn {_id, item} ->
             qty = ShopListCore.PNCounter.value(item.quantity_pn)
             acq = ShopListCore.PNCounter.value(item.acquired_pn)
-            status = if acq > 0, do: "✓", else: "○"
+            checked = ShopListCore.EWFlag.value(item.checked_ew)
+            status = if checked, do: "✓", else: "○"
             name = String.pad_trailing(item.name_lww.value, 35)
-            IO.puts("│ #{status} #{name} qty: #{String.pad_leading(to_string(qty), 3)} │")
+            IO.puts("│ #{status} #{name} qty: #{String.pad_leading(to_string(qty), 3)} acq: #{String.pad_leading(to_string(acq), 3)} │")
           end)
         end
 

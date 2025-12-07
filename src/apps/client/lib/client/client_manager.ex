@@ -64,12 +64,13 @@ defmodule Client.Manager do
           |> Enum.each(fn {_item_id, item} ->
             acquired = ShopListCore.PNCounter.value(item.acquired_pn)
             quantity = ShopListCore.PNCounter.value(item.quantity_pn)
-            status = if acquired > 0, do: "✓", else: "○"
-            IO.puts("  #{status} #{item.name_lww.value} (qty: #{quantity})")
+            checked = ShopListCore.EWFlag.value(item.checked_ew)
+            status = if checked, do: "✓", else: "○"
+            IO.puts("  #{status} #{item.name_lww.value} (qty: #{quantity}, acquired: #{acquired})")
           end)
         end
 
-        {:ok, crdt}   # Or just {:ok} if we don't want to see the raw shopping_list
+        {:ok, crdt}
 
       {:error, reason} ->
         IO.puts("\nError: #{inspect(reason)}")
@@ -182,7 +183,8 @@ defmodule Client.Manager do
         item_data =
           opts
           |> Keyword.take([:item_name, :incremented_quantity, :decremented_quantity,
-                           :incremented_acquired, :decremented_acquired])
+                          :incremented_acquired, :decremented_acquired,
+                          :enable_checked, :disable_checked])
           |> Enum.into(%{})
           |> Map.put(:client_id, state.client_id)
 
@@ -192,7 +194,6 @@ defmodule Client.Manager do
         Storage.put(state.cache, state.db, list_id, new_list)
 
         new_state = enqueue_sync(state, list_id, operation)
-        #spawn(fn -> try_sync_operations(list_id) end)
 
         {:reply, {:ok, item_id}, new_state}
 

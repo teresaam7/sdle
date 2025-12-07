@@ -74,4 +74,8 @@ defmodule ShopListCore.EWFlag do
     end
   end
 
+  def value(flag) do
+    flag.enabled
+  end
+
 end
