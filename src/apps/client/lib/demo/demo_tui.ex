@@ -58,12 +58,11 @@ defmodule Demo.TUI do
     choice = IO.gets("\nSelect option: ") |> String.trim()
 
     case choice do
-      "1" -> QuickDemo.run() |> handle_result()
-      "2" -> ClientOps.menu() |> handle_result()
-      "3" -> Monitoring.menu() |> handle_result()
-      "4" -> Options.menu() |> handle_result()
-      "5" -> Visualizations.menu() |> handle_result()
-      "6" -> exit_app()
+      "1" -> ClientOps.menu() |> handle_result()
+      "2" -> Monitoring.menu() |> handle_result()
+      "3" -> Options.menu() |> handle_result()
+      "4" -> Visualizations.menu() |> handle_result()
+      "5" -> exit_app()
       _ ->
         IO.puts("Invalid option")
         main_menu()

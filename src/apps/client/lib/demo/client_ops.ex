@@ -49,14 +49,13 @@ defmodule Demo.ClientOps do
     choice = IO.gets("\nSelect option: ") |> String.trim()
 
     case choice do
-      "1" -> start_client(client_id)
-      "2" -> create_list(client_id)
-      "3" -> add_item(client_id)
-      "4" -> remove_item(client_id)
-      "5" -> update_item(client_id)
-      "6" -> view_list(client_id)
-      "7" -> sync_list(client_id)
-      "8" -> Demo.TUI.main_menu()
+      "1" -> create_list(client_id)
+      "2" -> add_item(client_id)
+      "3" -> remove_item(client_id)
+      "4" -> update_item(client_id)
+      "5" -> view_list(client_id)
+      "6" -> sync_list(client_id)
+      "7" -> Demo.TUI.main_menu()
       _ ->
         IO.puts("Invalid option")
         show_menu(client_id)

@@ -9,12 +9,11 @@ defmodule Demo.Menus do
     IO.puts("\n┌─────────────────────────────────────────────────────────┐")
     IO.puts("│                      MAIN MENU                          │")
     IO.puts("├─────────────────────────────────────────────────────────┤")
-    IO.puts("│  1. Quick Demo (Automated)                              │")
-    IO.puts("│  2. Client Operations                                   │")
-    IO.puts("│  3. System Monitoring                                   │")
-    IO.puts("│  4. System Options                                      │")
-    IO.puts("│  5. Visualizations                                      │")
-    IO.puts("│  6. Exit                                                │")
+    IO.puts("│  1. Client Operations                                   │")
+    IO.puts("│  2. System Monitoring                                   │")
+    IO.puts("│  3. System Options                                      │")
+    IO.puts("│  4. Visualizations                                      │")
+    IO.puts("│  5. Exit                                                │")
     IO.puts("└─────────────────────────────────────────────────────────┘")
   end
 
@@ -22,14 +21,13 @@ defmodule Demo.Menus do
     IO.puts("\n┌─────────────────────────────────────────────────────────┐")
     IO.puts("│                  CLIENT OPERATIONS                      │")
     IO.puts("├─────────────────────────────────────────────────────────┤")
-    IO.puts("│  1. Start Client                                        │")
-    IO.puts("│  2. Create Shopping List                                │")
-    IO.puts("│  3. Add Item to List                                    │")
-    IO.puts("│  4. Remove Item from List                               │")
-    IO.puts("│  5. Update Item                                         │")
-    IO.puts("│  6. View List                                           │")
-    IO.puts("│  7. Sync List                                           │")
-    IO.puts("│  8. Back to Main Menu                                   │")
+    IO.puts("│  1. Create Shopping List                                │")
+    IO.puts("│  2. Add Item to List                                    │")
+    IO.puts("│  3. Remove Item from List                               │")
+    IO.puts("│  4. Update Item                                         │")
+    IO.puts("│  5. View List                                           │")
+    IO.puts("│  6. Sync List                                           │")
+    IO.puts("│  7. Back to Main Menu                                   │")
     IO.puts("└─────────────────────────────────────────────────────────┘")
   end
 
@@ -45,7 +43,7 @@ defmodule Demo.Menus do
     IO.puts("│  6. Hinted Handoff Queue                                │")
     IO.puts("│  7. Hash Ring Distribution                              │")
     IO.puts("│  8. Live Monitor (Auto-refresh)                         │")
-    IO.puts("│  9. Back to Main Menu                                   │")  
+    IO.puts("│  9. Back to Main Menu                                   │")
     IO.puts("└─────────────────────────────────────────────────────────┘")
   end
 
