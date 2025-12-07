@@ -64,12 +64,13 @@ defmodule Client.Manager do
           |> Enum.each(fn {_item_id, item} ->
             acquired = ShopListCore.PNCounter.value(item.acquired_pn)
             quantity = ShopListCore.PNCounter.value(item.quantity_pn)
-            status = if acquired > 0, do: "✓", else: "○"
-            IO.puts("  #{status} #{item.name_lww.value} (qty: #{quantity})")
+            checked = ShopListCore.EWFlag.value(item.checked_ew)
+            status = if checked, do: "✓", else: "○"
+            IO.puts("  #{status} #{item.name_lww.value} (qty: #{quantity}, acquired: #{acquired})")
           end)
         end
 
-        {:ok, crdt}   # Or just {:ok} if we don't want to see the raw shopping_list
+        {:ok, crdt}
 
       {:error, reason} ->
         IO.puts("\nError: #{inspect(reason)}")
@@ -129,7 +130,7 @@ defmodule Client.Manager do
   def handle_call({:add_item, list_id, item_name, opts}, _from, state) do
     case Storage.get(state.cache, state.db, list_id) do
       {:ok, list} ->
-        item_id = UUID.uuid4()  
+        item_id = UUID.uuid4()
         item_data = %{
           id: item_id,
           name: item_name,
@@ -182,8 +183,10 @@ defmodule Client.Manager do
         item_data =
           opts
           |> Keyword.take([:item_name, :incremented_quantity, :decremented_quantity,
-                           :incremented_acquired, :decremented_acquired])
+                          :incremented_acquired, :decremented_acquired,
+                          :enable_checked, :disable_checked])
           |> Enum.into(%{})
+          |> Map.put(:client_id, state.client_id)
 
         operation = {:update_item, item_id, item_data}
 
@@ -191,7 +194,6 @@ defmodule Client.Manager do
         Storage.put(state.cache, state.db, list_id, new_list)
 
         new_state = enqueue_sync(state, list_id, operation)
-        #spawn(fn -> try_sync_operations(list_id) end)
 
         {:reply, {:ok, item_id}, new_state}
 
@@ -278,7 +280,7 @@ defmodule Client.Manager do
 
   @impl true
   def handle_info(:periodic_sync, state) do
-    Logger.debug("BIP")
+   # Logger.debug("BIP")   # este log estava-me a incomodar profundamente :(
     if map_size(state.sync_queue) > 0 do
       Logger.debug("[Client] Auto-sync: #{map_size(state.sync_queue)} lists pending")
 
@@ -316,11 +318,9 @@ defmodule Client.Manager do
 
 
   defp try_sync_operations(state, list_id, operations) do
-    proxy = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [])
-
     {successful, failed} =
       Enum.reduce(operations, {[], []}, fn {operation, timestamp}, {acc_success, acc_fail} ->
-        case send_operation_to_server(proxy, list_id, operation) do
+        case send_operation_with_retry(list_id, operation) do
           :ok ->
             Logger.debug("[Client] Synced operation: #{inspect(operation)}")
             {acc_success ++ [{operation, timestamp}], acc_fail}
@@ -344,6 +344,29 @@ defmodule Client.Manager do
   end
 
 
+  defp send_operation_with_retry(list_id, operation, attempts \\ 3, excluded_proxies \\ []) do
+    proxy = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [excluded_proxies])
+
+    if is_nil(proxy) do
+      Logger.warning("[Client] No proxies available (excluded: #{inspect(excluded_proxies)})")
+      {:error, :no_proxies_available}
+    else
+      case send_operation_to_server(proxy, list_id, operation) do
+        :ok ->
+          :ok
+
+        {:error, :proxy_unavailable} when attempts > 1 ->
+          Logger.debug("[Client] Proxy #{proxy} failed, retrying with different proxy (#{attempts - 1} attempts left)")
+          Process.sleep(100)
+          send_operation_with_retry(list_id, operation, attempts - 1, [proxy | excluded_proxies])
+
+        {:error, reason} ->
+          {:error, reason}
+      end
+    end
+  end
+
+
   defp send_operation_to_server(proxy, list_id, operation) do
     try do
       case operation do
@@ -356,6 +379,10 @@ defmodule Client.Manager do
             {:error, :already_exists} ->
               Logger.debug("[Client] List #{list_id} already exists on server")
               :ok
+
+            {:badrpc, reason} ->
+              Logger.warning("[Client] Proxy #{proxy} unavailable: #{inspect(reason)}")
+              {:error, :proxy_unavailable}
 
             {:error, reason} ->
               {:error, reason}
@@ -370,6 +397,10 @@ defmodule Client.Manager do
             {:error, :not_found} ->
               Logger.warning("[Client] List #{list_id} not found on server")
               {:error, :not_found}
+
+            {:badrpc, reason} ->
+              Logger.warning("[Client] Proxy #{proxy} unavailable: #{inspect(reason)}")
+              {:error, :proxy_unavailable}
 
             {:error, reason} ->
               {:error, reason}

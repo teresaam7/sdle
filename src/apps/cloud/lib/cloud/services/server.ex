@@ -37,6 +37,10 @@ defmodule Cloud.Server do
     GenServer.cast(via(server_id), {:replicate, list_id, shopping_list, from_server})
   end
 
+  def stats(server_id) do
+    GenServer.call(via(server_id), :stats, 5_000)
+  end
+
   # Server Callbacks
 
   @impl true
@@ -135,12 +139,26 @@ defmodule Cloud.Server do
     {:reply, result, state}
   end
 
+  @impl true
+  def handle_call(:stats, _from, state) do
+    count = ServerStorage.count_lists(state.db)
+
+    stats = %{
+      id: state.id,
+      status: state.status,
+      list_count: count
+    }
+
+    {:reply, stats, state}
+  end
+
 
   @impl true
   def handle_cast({:replicate, list_id, shopping_list, from_server}, state) do
     ServerStorage.put(state.cache, state.db, list_id, shopping_list)
 
-    Logger.info("#{state.id}: REPLICA '#{list_id}' (from #{from_server})")
+    source = if from_server == :anti_entropy, do: "anti-entropy", else: from_server
+    Logger.info("#{state.id}: REPLICA '#{list_id}' (from #{source})")
     {:noreply, state}
   end
 

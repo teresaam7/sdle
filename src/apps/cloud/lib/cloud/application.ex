@@ -35,7 +35,14 @@ defmodule Cloud.Application do
       Supervisor.child_spec({Cloud.GossipManager, [node_id: :server2]}, id: :gossip_server2),
       Supervisor.child_spec({Cloud.GossipManager, [node_id: :server3]}, id: :gossip_server3),
       Supervisor.child_spec({Cloud.GossipManager, [node_id: :server4]}, id: :gossip_server4),
-      Supervisor.child_spec({Cloud.GossipManager, [node_id: :server5]}, id: :gossip_server5)
+      Supervisor.child_spec({Cloud.GossipManager, [node_id: :server5]}, id: :gossip_server5),
+
+      #Anti- entropy
+      Supervisor.child_spec({Cloud.Replication.AntiEntropy, [node_id: :server1]}, id: :ae_server1),
+      Supervisor.child_spec({Cloud.Replication.AntiEntropy, [node_id: :server2]}, id: :ae_server2),
+      Supervisor.child_spec({Cloud.Replication.AntiEntropy, [node_id: :server3]}, id: :ae_server3),
+      Supervisor.child_spec({Cloud.Replication.AntiEntropy, [node_id: :server4]}, id: :ae_server4),
+      Supervisor.child_spec({Cloud.Replication.AntiEntropy, [node_id: :server5]}, id: :ae_server5),
     ]
 
     opts = [strategy: :one_for_one, name: Cloud.Supervisor]

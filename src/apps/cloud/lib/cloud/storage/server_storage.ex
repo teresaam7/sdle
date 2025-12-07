@@ -14,14 +14,13 @@ defmodule Cloud.ServerStorage do
 
       [] ->
         case CubDB.get(db, list_id) do
-          {:ok, list} ->
+          nil ->
+            {:error, :not_found}
+
+          list when is_map(list) ->
             # Cache for next reads
             :ets.insert(ets_table, {list_id, list})
             {:ok, list}
-
-          :error ->
-            {:error, :not_found}
-          nil -> {:error, :not_found}
         end
     end
   end
@@ -44,5 +43,11 @@ defmodule Cloud.ServerStorage do
   def list_keys(db) do
     CubDB.select(db)
     |> Enum.map(fn {key, _value} -> key end)
+  end
+
+  @doc "Returns the count of all stored lists"
+  def count_lists(db) do
+    CubDB.select(db)
+    |> Enum.count()
   end
 end
