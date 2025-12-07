@@ -317,11 +317,9 @@ defmodule Client.Manager do
 
 
   defp try_sync_operations(state, list_id, operations) do
-    proxy = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [])
-
     {successful, failed} =
       Enum.reduce(operations, {[], []}, fn {operation, timestamp}, {acc_success, acc_fail} ->
-        case send_operation_to_server(proxy, list_id, operation) do
+        case send_operation_with_retry(list_id, operation) do
           :ok ->
             Logger.debug("[Client] Synced operation: #{inspect(operation)}")
             {acc_success ++ [{operation, timestamp}], acc_fail}
@@ -345,6 +343,29 @@ defmodule Client.Manager do
   end
 
 
+  defp send_operation_with_retry(list_id, operation, attempts \\ 3, excluded_proxies \\ []) do
+    proxy = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [excluded_proxies])
+
+    if is_nil(proxy) do
+      Logger.warning("[Client] No proxies available (excluded: #{inspect(excluded_proxies)})")
+      {:error, :no_proxies_available}
+    else
+      case send_operation_to_server(proxy, list_id, operation) do
+        :ok ->
+          :ok
+
+        {:error, :proxy_unavailable} when attempts > 1 ->
+          Logger.debug("[Client] Proxy #{proxy} failed, retrying with different proxy (#{attempts - 1} attempts left)")
+          Process.sleep(100)
+          send_operation_with_retry(list_id, operation, attempts - 1, [proxy | excluded_proxies])
+
+        {:error, reason} ->
+          {:error, reason}
+      end
+    end
+  end
+
+
   defp send_operation_to_server(proxy, list_id, operation) do
     try do
       case operation do
@@ -357,6 +378,10 @@ defmodule Client.Manager do
             {:error, :already_exists} ->
               Logger.debug("[Client] List #{list_id} already exists on server")
               :ok
+
+            {:badrpc, reason} ->
+              Logger.warning("[Client] Proxy #{proxy} unavailable: #{inspect(reason)}")
+              {:error, :proxy_unavailable}
 
             {:error, reason} ->
               {:error, reason}
@@ -371,6 +396,10 @@ defmodule Client.Manager do
             {:error, :not_found} ->
               Logger.warning("[Client] List #{list_id} not found on server")
               {:error, :not_found}
+
+            {:badrpc, reason} ->
+              Logger.warning("[Client] Proxy #{proxy} unavailable: #{inspect(reason)}")
+              {:error, :proxy_unavailable}
 
             {:error, reason} ->
               {:error, reason}

@@ -40,10 +40,12 @@ defmodule Cloud.Proxy.Supervisor do
   end
 
   @doc """
-  Selects a random proxy for load balancing.
+  Selects a random alive proxy for load balancing, excluding specified proxies.
+  Returns nil if no proxies are available.
   """
-  def random_proxy do
+  def random_proxy(excluded \\ []) do
     alive_proxies = list_proxies()
+    |> Enum.reject(fn proxy_id -> proxy_id in excluded end)
     |> Enum.filter(fn proxy_id ->
       case Registry.lookup(Cloud.Proxy.Registry, proxy_id) do
         [{_pid, _}] -> true
@@ -53,7 +55,8 @@ defmodule Cloud.Proxy.Supervisor do
 
     case alive_proxies do
       [] ->
-        Enum.random(list_proxies())
+        Logger.warning("[Proxy.Supervisor] No alive proxies available (excluded: #{inspect(excluded)})")
+        nil
       proxies ->
         Enum.random(proxies)
     end
