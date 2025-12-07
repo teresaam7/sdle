@@ -15,13 +15,14 @@ defmodule Demo.Monitoring do
 
     case choice do
       "1" -> server_status()
-      "2" -> gossip_membership()
-      "3" -> replication_stats()
-      "4" -> anti_entropy_status()
-      "5" -> hinted_handoff()
-      "6" -> hash_ring()
-      "7" -> live_monitor()
-      "8" -> Demo.TUI.main_menu()
+      "2" -> proxy_status()
+      "3" -> gossip_membership()
+      "4" -> replication_stats()
+      "5" -> anti_entropy_status()
+      "6" -> hinted_handoff()
+      "7" -> hash_ring()
+      "8" -> live_monitor()
+      "9" -> Demo.TUI.main_menu()
       _ ->
         IO.puts("Invalid option")
         menu()
@@ -50,10 +51,48 @@ defmodule Demo.Monitoring do
 
       count = "N/A"  # !!!!!!!!!!!!!! podemos remover este count mas achava engraçado de ver so future work
 
-      IO.puts("│ #{String.pad_trailing(to_string(server), 6)} │ #{String.pad_trailing(status, 8)} │ #{String.pad_leading(to_string(count), 10)} │")
+      IO.puts("│ #{String.pad_trailing(to_string(server), 6)} │ #{String.pad_trailing(status, 8)} │ #{String.pad_leading(to_string(count), 9)} │")
     end)
 
     IO.puts("└────────┴──────────┴────────────┘")
+
+    IO.gets("\nPress Enter to continue...")
+    menu()
+  end
+
+  defp proxy_status do
+    IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
+    IO.puts("║                    PROXY STATUS                           ║")
+    IO.puts("╚═══════════════════════════════════════════════════════════╝")
+
+    IO.puts("\n┌────────┬──────────┬───────────────┐")
+    IO.puts("│ Proxy  │  Status  │ Total Requests│")
+    IO.puts("├────────┼──────────┼───────────────┤")
+
+    Enum.each([:proxy1, :proxy2, :proxy3], fn proxy ->
+      status = try do
+        case :rpc.call(@cloud_node, Registry, :lookup, [Cloud.Proxy.Registry, proxy]) do
+          [{_pid, _}] -> "✓ Active"
+          [] -> "✗ Down"
+          {:badrpc, _} -> "✗ RPC Error"
+        end
+      catch
+        _, _ -> "✗ Error"
+      end
+
+      total_requests = try do
+        case :rpc.call(@cloud_node, Cloud.Proxy, :stats, [proxy]) do
+          stats when is_map(stats) -> stats.total
+          _ -> "N/A"
+        end
+      catch
+        _, _ -> "N/A"
+      end
+
+      IO.puts("│ #{String.pad_trailing(to_string(proxy), 6)} │ #{String.pad_trailing(status, 8)} │ #{String.pad_leading(to_string(total_requests), 13)} │")
+    end)
+
+    IO.puts("└────────┴──────────┴───────────────┘")
 
     IO.gets("\nPress Enter to continue...")
     menu()
