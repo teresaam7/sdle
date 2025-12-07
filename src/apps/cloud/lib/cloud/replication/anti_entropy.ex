@@ -105,23 +105,24 @@ defmodule Cloud.Replication.AntiEntropy do
 
   defp get_local_list_ids(node_id) do
     try do
-      case :ets.lookup(:storage, :db) do
+      case Registry.lookup(:"Elixir.Server.Registry", node_id) do
+        [{pid, _}] ->
+          Logger.debug("[AntiEntropy] Found server #{node_id}, PID: #{inspect(pid)}")
+
+          state = :sys.get_state(pid)
+          keys = Cloud.ServerStorage.list_keys(state.db)
+          Logger.debug("[AntiEntropy] Found #{length(keys)} list IDs: #{inspect(keys)}")
+
+          keys
+
         [] ->
-          [{_pid, server_pid}] = Registry.lookup(Server.Registry, node_id)
-          {:dictionary, dict} = Process.info(server_pid, :dictionary)
-          db = Keyword.get(dict, :db)
-
-          if db do
-            ServerStorage.list_keys(db)
-          else
-            []
-          end
-
-        [{:db, db}] ->
-          ServerStorage.list_keys(db)
+          Logger.warning("[AntiEntropy] Server #{node_id} not found in registry")
+          []
       end
     catch
-      _kind, _reason -> []
+      kind, reason ->
+        Logger.warning("[AntiEntropy] Error getting list IDs for #{node_id}: #{inspect({kind, reason})}")
+        []
     end
   end
 

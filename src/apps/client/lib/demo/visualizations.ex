@@ -15,7 +15,7 @@ defmodule Demo.Visualizations do
       "2" -> replication()
       "3" -> data_flow()
       "4" -> architecture()
-      "5" -> :main_menu
+      "5" -> Demo.TUI.main_menu()
       _ ->
         IO.puts("Invalid option")
         menu()

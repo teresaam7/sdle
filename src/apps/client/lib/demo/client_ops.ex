@@ -10,7 +10,6 @@ defmodule Demo.ClientOps do
   Main menu for client operations. Ensures a client is started before proceeding.
   """
   def menu do
-    # Check if we need to start a client first
     case get_or_start_client() do
       {:ok, client_id} ->
         show_menu(client_id)
@@ -57,7 +56,7 @@ defmodule Demo.ClientOps do
       "5" -> update_item(client_id)
       "6" -> view_list(client_id)
       "7" -> sync_list(client_id)
-      "8" -> :main_menu
+      "8" -> Demo.TUI.main_menu()
       _ ->
         IO.puts("Invalid option")
         show_menu(client_id)

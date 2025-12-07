@@ -14,14 +14,13 @@ defmodule Cloud.ServerStorage do
 
       [] ->
         case CubDB.get(db, list_id) do
-          {:ok, list} ->
+          nil ->
+            {:error, :not_found}
+
+          list when is_map(list) ->
             # Cache for next reads
             :ets.insert(ets_table, {list_id, list})
             {:ok, list}
-
-          :error ->
-            {:error, :not_found}
-          nil -> {:error, :not_found}
         end
     end
   end

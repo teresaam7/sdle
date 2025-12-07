@@ -4,12 +4,9 @@ defmodule Demo.Helpers do
   """
 
   alias Client.Manager, as: ClientManager
-  alias Cloud.{GossipManager, Proxy}
-  alias Cloud.Replication.{HintedHandoff, AntiEntropy}
 
-  @doc """
-  Displays a shopping list in a pretty formatted table.
-  """
+  @cloud_node :"cloud@127.0.0.1"
+
   def display_list_pretty(client_name, list_id) do
     case ClientManager.get_list(list_id) do
       {:ok, list} ->
@@ -38,19 +35,16 @@ defmodule Demo.Helpers do
     end
   end
 
-  @doc """
-  Displays a summary of system statistics.
-  """
   def display_system_summary do
     members = try do
-      GossipManager.get_members(:server1)
+      :rpc.call(@cloud_node, Cloud.GossipManager, :get_members, [:server1])
     catch
       _, _ -> []
     end
 
     IO.puts("\n Gossip Membership: #{length(members)} nodes")
 
-    proxy_stats = Proxy.Supervisor.stats()
+    proxy_stats = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :stats, [])
     total_requests = Enum.reduce([:proxy1, :proxy2, :proxy3], 0, fn proxy, acc ->
       case Map.get(proxy_stats, proxy) do
         :error -> acc
@@ -61,26 +55,22 @@ defmodule Demo.Helpers do
     IO.puts(" Total Proxy Requests: #{total_requests}")
 
     hints = try do
-      HintedHandoff.stats()
+      :rpc.call(@cloud_node, Cloud.Replication.HintedHandoff, :stats, [])
     catch
       _, _ -> %{total_hints: 0}
     end
 
     IO.puts(" Pending Hints: #{hints.total_hints}")
 
-    # Anti-entropy
     ae_stats = try do
-      AntiEntropy.stats(:server1)
+      :rpc.call(@cloud_node, Cloud.Replication.AntiEntropy, :stats, [:server1])
     catch
-      _, _ -> %{lists_repaired: 0}
+      _, _ -> %{lists_repaired: 0, total_syncs: 0}
     end
 
-    IO.puts(" Lists Repaired (server1): #{ae_stats.lists_repaired}")
+    IO.puts(" Anti-Entropy Syncs: #{ae_stats.total_syncs}, Repaired: #{ae_stats.lists_repaired}")
   end
 
-  @doc """
-  Displays gossip membership information for all servers.
-  """
   def display_gossip_membership do
     IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
     IO.puts("║                  GOSSIP MEMBERSHIP                        ║")
@@ -90,7 +80,7 @@ defmodule Demo.Helpers do
 
     Enum.each(servers, fn server ->
       members = try do
-        GossipManager.get_members(server)
+        :rpc.call(@cloud_node, Cloud.GossipManager, :get_members, [server])
       catch
         _, _ -> []
       end

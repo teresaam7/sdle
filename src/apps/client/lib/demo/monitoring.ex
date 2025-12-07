@@ -1,0 +1,226 @@
+defmodule Demo.Monitoring do
+  @moduledoc """
+  System monitoring and status display functions.
+  """
+
+  alias Demo.{Menus, Helpers}
+
+  @cloud_node :"cloud@127.0.0.1"
+  @servers [:server1, :server2, :server3, :server4, :server5]
+
+  def menu do
+    Menus.display_monitoring_menu()
+
+    choice = IO.gets("\nSelect option: ") |> String.trim()
+
+    case choice do
+      "1" -> server_status()
+      "2" -> gossip_membership()
+      "3" -> replication_stats()
+      "4" -> anti_entropy_status()
+      "5" -> hinted_handoff()
+      "6" -> hash_ring()
+      "7" -> live_monitor()
+      "8" -> Demo.TUI.main_menu()
+      _ ->
+        IO.puts("Invalid option")
+        menu()
+    end
+  end
+
+  defp server_status do
+    IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
+    IO.puts("║                    SERVER STATUS                          ║")
+    IO.puts("╚═══════════════════════════════════════════════════════════╝")
+
+    IO.puts("\n┌────────┬──────────┬────────────┐")
+    IO.puts("│ Server │  Status  │ Data Count │")
+    IO.puts("├────────┼──────────┼────────────┤")
+
+    Enum.each(@servers, fn server ->
+      status = try do
+        case :rpc.call(@cloud_node, Registry, :lookup, [Server.Registry, server]) do
+          [{_pid, _}] -> "✓ Active"
+          [] -> "✗ Down"
+          {:badrpc, _} -> "✗ RPC Error"
+        end
+      catch
+        _, _ -> "✗ Error"
+      end
+
+      count = "N/A"  # !!!!!!!!!!!!!! podemos remover este count mas achava engraçado de ver so future work
+
+      IO.puts("│ #{String.pad_trailing(to_string(server), 6)} │ #{String.pad_trailing(status, 8)} │ #{String.pad_leading(to_string(count), 10)} │")
+    end)
+
+    IO.puts("└────────┴──────────┴────────────┘")
+
+    IO.gets("\nPress Enter to continue...")
+    menu()
+  end
+
+  defp gossip_membership do
+    IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
+    IO.puts("║                  GOSSIP MEMBERSHIP                        ║")
+    IO.puts("╚═══════════════════════════════════════════════════════════╝")
+
+    Enum.each(@servers, fn server ->
+      members = try do
+        :rpc.call(@cloud_node, Cloud.GossipManager, :get_members, [server])
+      catch
+        _, _ -> []
+      end
+
+      IO.puts("\n#{server} sees: #{inspect(Enum.sort(members))}")
+    end)
+
+    IO.gets("\nPress Enter to continue...")
+    menu()
+  end
+
+  defp replication_stats do
+    IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
+    IO.puts("║                 REPLICATION STATISTICS                    ║")
+    IO.puts("╚═══════════════════════════════════════════════════════════╝")
+
+    config = :rpc.call(@cloud_node, Cloud.Replication.Quorum, :config, [])
+
+    IO.puts("\nConfiguration:")
+    IO.puts("  Replication Factor (N): #{config.replication_factor}")
+    IO.puts("  Write Quorum (W):       #{config.write_quorum}")
+    IO.puts("  Read Quorum (R):        #{config.read_quorum}")
+    IO.puts("  Timeout:                #{config.timeout}ms")
+
+    IO.puts("\nProxy Statistics:")
+    proxy_stats = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :stats, [])
+
+    Enum.each([:proxy1, :proxy2, :proxy3], fn proxy_id ->
+      stats = Map.get(proxy_stats, proxy_id, :error)
+
+      if stats != :error do
+        IO.puts("\n  #{proxy_id}:")
+        IO.puts("    Total requests:  #{stats.total}")
+        IO.puts("    Successful:      #{stats.successful}")
+        IO.puts("    Failed:          #{stats.failed}")
+
+        success_rate = if stats.total > 0 do
+          Float.round(stats.successful / stats.total * 100, 1)
+        else
+          0.0
+        end
+        IO.puts("    Success rate:    #{success_rate}%")
+      end
+    end)
+
+    IO.gets("\nPress Enter to continue...")
+    menu()
+  end
+
+  defp anti_entropy_status do
+    IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
+    IO.puts("║                ANTI-ENTROPY STATUS                        ║")
+    IO.puts("╚═══════════════════════════════════════════════════════════╝")
+
+    IO.puts("\n┌──────────┬────────────┬───────────────┬──────────────┬──────────────┐")
+    IO.puts("│  Server  │ Total Syncs│ Lists Checked │ Lists Repaired│ Last Duration│")
+    IO.puts("├──────────┼────────────┼───────────────┼──────────────┼──────────────┤")
+
+    Enum.each(@servers, fn server ->
+      stats = try do
+        :rpc.call(@cloud_node, Cloud.Replication.AntiEntropy, :stats, [server])
+      catch
+        _, _ -> %{total_syncs: 0, lists_checked: 0, lists_repaired: 0, last_duration_ms: 0}
+      end
+
+      IO.puts("│ #{String.pad_trailing(to_string(server), 8)} │ #{String.pad_leading(to_string(stats.total_syncs), 10)} │ #{String.pad_leading(to_string(stats.lists_checked), 13)} │ #{String.pad_leading(to_string(stats.lists_repaired), 12)} │ #{String.pad_leading(to_string(stats.last_duration_ms), 9)}ms │")
+    end)
+
+    IO.puts("└──────────┴────────────┴───────────────┴──────────────┴──────────────┘")
+
+    IO.gets("\nPress Enter to continue...")
+    menu()
+  end
+
+  defp hinted_handoff do
+    IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
+    IO.puts("║                  HINTED HANDOFF QUEUE                     ║")
+    IO.puts("╚═══════════════════════════════════════════════════════════╝")
+
+    stats = try do
+      :rpc.call(@cloud_node, Cloud.Replication.HintedHandoff, :stats, [])
+    catch
+      _, _ -> %{total_hints: 0, by_node: %{}}
+    end
+
+    IO.puts("\nTotal pending hints: #{stats.total_hints}")
+
+    if map_size(stats.by_node) > 0 do
+      IO.puts("\nBy node:")
+      Enum.each(stats.by_node, fn {node, count} ->
+        IO.puts("  #{node}: #{count} hints")
+      end)
+    else
+      IO.puts("\n✓ No pending hints (all nodes healthy)")
+    end
+
+    IO.gets("\nPress Enter to continue...")
+    menu()
+  end
+
+  defp hash_ring do
+    IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
+    IO.puts("║                 HASH RING DISTRIBUTION                    ║")
+    IO.puts("╚═══════════════════════════════════════════════════════════╝")
+
+    stats = :rpc.call(@cloud_node, Cloud.HashRingManager, :stats, [])
+
+    IO.puts("\nRing Statistics:")
+    IO.puts("  Total virtual nodes:   #{stats.total_nodes}")
+    IO.puts("  Physical servers:      #{stats.physical_servers}")
+    IO.puts("  VNodes per server:     #{stats.virtual_nodes_per_server}")
+
+    IO.puts("\nVirtual Node Distribution:")
+    Enum.each(stats.distribution, fn {server, count} ->
+      bar = String.duplicate("█", count)
+      IO.puts("  #{String.pad_trailing(to_string(server), 8)} │ #{bar} (#{count})")
+    end)
+
+    IO.puts("\nSample Key Distribution (100 random keys):")
+    sample_distribution = Enum.reduce(1..100, %{}, fn i, acc ->
+      key = "sample_key_#{i}"
+      node = :rpc.call(@cloud_node, Cloud.HashRingManager, :get_primary, [key])
+      Map.update(acc, node, 1, &(&1 + 1))
+    end)
+
+    Enum.each(sample_distribution, fn {server, count} ->
+      percentage = Float.round(count / 100 * 100, 1)
+      bar = String.duplicate("█", div(count, 2))
+      IO.puts("  #{String.pad_trailing(to_string(server), 8)} │ #{bar} #{percentage}%")
+    end)
+
+    IO.gets("\nPress Enter to continue...")
+    menu()
+  end
+
+  defp live_monitor do
+    IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
+    IO.puts("║              LIVE SYSTEM MONITOR (Press Ctrl+C to exit)  ║")
+    IO.puts("╚═══════════════════════════════════════════════════════════╝")
+
+    live_monitor_loop()
+  end
+
+  defp live_monitor_loop do
+    IO.write(IO.ANSI.clear())
+    IO.write(IO.ANSI.home())
+
+    timestamp = DateTime.utc_now() |> DateTime.to_string()
+    IO.puts("Last Update: #{timestamp}")
+    IO.puts(String.duplicate("═", 60))
+
+    Helpers.display_system_summary()
+
+    Process.sleep(2000)
+    live_monitor_loop()
+  end
+end
