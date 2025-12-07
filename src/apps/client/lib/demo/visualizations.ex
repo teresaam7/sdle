@@ -153,7 +153,7 @@ defmodule Demo.Visualizations do
     IO.puts("│             └────────────────────┘                           │")
     IO.puts("│                  (Membership)                                │")
     IO.puts("│                                                              │")
-    IO.puts("│    Background: Anti-Entropy (5min cycles)                    │")
+    IO.puts("│    Background: Anti-Entropy (1min cycles)                    │")
     IO.puts("└──────────────────────────────────────────────────────────────┘")
 
     IO.gets("\nPress Enter to continue...")

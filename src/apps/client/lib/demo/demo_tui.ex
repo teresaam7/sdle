@@ -1,20 +1,55 @@
 defmodule Demo.TUI do
   @moduledoc """
-  Main entry point for the Terminal User Interface demo system.
+  Interactive Terminal UI for demonstrating the distributed shopping list system.
+  Main entry point for the demo interface.
   """
 
-  alias Demo.{Menus, QuickDemo, ClientOps, Monitoring, TestScenarios, Visualizations}
+  alias Demo.{Menus, QuickDemo, ClientOps, Monitoring, Options, Visualizations}
+
+  @clients [:alice, :bob, :charlie]
 
   def start do
     IO.puts("\n")
     IO.puts("═══════════════════════════════════════════════════════════")
     IO.puts("    DISTRIBUTED SHOPPING LIST - DEMO INTERFACE")
     IO.puts("═══════════════════════════════════════════════════════════")
-    IO.puts("\nStarting cloud infrastructure...")
+    IO.puts("\nChecking cloud infrastructure...")
 
-    Process.sleep(1000)
+    case check_cloud_available() do
+      :ok ->
+        IO.puts("✓ Cloud infrastructure is ready")
+        Process.sleep(500)
+        main_menu()
+      :error ->
+        IO.puts("\n⚠ WARNING: Cloud servers are not available!")
+        IO.puts("The demo will work in LOCAL-ONLY mode.")
+        IO.puts("You can still create lists and add items, but syncing won't work.")
+        IO.puts("\nTo start the cloud servers, run from the project root:")
+        IO.puts("  cd /path/to/project/src")
+        IO.puts("  iex -S mix")
+        IO.puts("\nPress Enter to continue in local-only mode, or Ctrl+C to exit...")
+        IO.gets("")
+        main_menu()
+    end
+  end
 
-    main_menu()
+  defp check_cloud_available do
+    cloud_nodes = [
+      :"cloud@127.0.0.1",
+      :"cloud@localhost",
+      :cloud@localhost
+    ]
+
+    Enum.reduce_while(cloud_nodes, :error, fn node, _acc ->
+      try do
+        case :rpc.call(node, :erlang, :node, []) do
+          {:badrpc, _} -> {:cont, :error}
+          _ -> {:halt, :ok}
+        end
+      catch
+        _, _ -> {:cont, :error}
+      end
+    end)
   end
 
   def main_menu do
@@ -23,17 +58,20 @@ defmodule Demo.TUI do
     choice = IO.gets("\nSelect option: ") |> String.trim()
 
     case choice do
-      "1" -> QuickDemo.run()
-      "2" -> ClientOps.menu()
-      "3" -> Monitoring.menu()
-      "4" -> TestScenarios.menu()
-      "5" -> Visualizations.menu()
+      "1" -> QuickDemo.run() |> handle_result()
+      "2" -> ClientOps.menu() |> handle_result()
+      "3" -> Monitoring.menu() |> handle_result()
+      "4" -> Options.menu() |> handle_result()
+      "5" -> Visualizations.menu() |> handle_result()
       "6" -> exit_app()
       _ ->
         IO.puts("Invalid option")
         main_menu()
     end
   end
+
+  defp handle_result(:main_menu), do: main_menu()
+  defp handle_result(_), do: main_menu()
 
   defp exit_app do
     IO.puts("\n")

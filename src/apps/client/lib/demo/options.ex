@@ -1,0 +1,435 @@
+defmodule Demo.Options do
+  @moduledoc """
+  System control options for manipulating state during demonstrations.
+  """
+
+  alias Cloud.Replication.AntiEntropy
+  alias Demo.{Menus, Helpers}
+
+
+  @servers [:server1, :server2, :server3, :server4, :server5]
+  @proxies [:proxy1, :proxy2, :proxy3]
+  use Agent
+
+  def start_link(_opts \\ []) do
+    Agent.start_link(fn -> %{
+      killed_servers: [],
+      killed_proxies: [],
+      recent_actions: []
+    } end, name: __MODULE__)
+  end
+
+  def get_state do
+    try do
+      Agent.get(__MODULE__, & &1)
+    catch
+      _, _ ->
+        start_link()
+        %{killed_servers: [], killed_proxies: [], recent_actions: []}
+    end
+  end
+
+  def record_kill_server(server) do
+    ensure_started()
+    Agent.update(__MODULE__, fn state ->
+      %{state |
+        killed_servers: [server | state.killed_servers] |> Enum.uniq(),
+        recent_actions: add_action(state.recent_actions, "Killed #{server}")
+      }
+    end)
+  end
+
+  def record_revive_server(server) do
+    ensure_started()
+    Agent.update(__MODULE__, fn state ->
+      %{state |
+        killed_servers: List.delete(state.killed_servers, server),
+        recent_actions: add_action(state.recent_actions, "Revived #{server}")
+      }
+    end)
+  end
+
+  def record_kill_proxy(proxy) do
+    ensure_started()
+    Agent.update(__MODULE__, fn state ->
+      %{state |
+        killed_proxies: [proxy | state.killed_proxies] |> Enum.uniq(),
+        recent_actions: add_action(state.recent_actions, "Killed #{proxy}")
+      }
+    end)
+  end
+
+  def record_revive_proxy(proxy) do
+    ensure_started()
+    Agent.update(__MODULE__, fn state ->
+      %{state |
+        killed_proxies: List.delete(state.killed_proxies, proxy),
+        recent_actions: add_action(state.recent_actions, "Revived #{proxy}")
+      }
+    end)
+  end
+
+  def record_action(action) do
+    ensure_started()
+    Agent.update(__MODULE__, fn state ->
+      %{state | recent_actions: add_action(state.recent_actions, action)}
+    end)
+  end
+
+  defp add_action(actions, new_action) do
+    [new_action | actions] |> Enum.take(5)
+  end
+
+  def clear_all do
+    ensure_started()
+    Agent.update(__MODULE__, fn _ ->
+      %{killed_servers: [], killed_proxies: [], recent_actions: []}
+    end)
+  end
+
+  defp ensure_started do
+    case Process.whereis(__MODULE__) do
+      nil -> start_link()
+      _pid -> :ok
+    end
+  end
+
+  def display_status_banner do
+    state = get_state()
+
+    if state.killed_servers != [] or state.killed_proxies != [] or state.recent_actions != [] do
+      IO.puts("\n" <> IO.ANSI.yellow() <> "╔═══════════════════════════════════════════════════════════╗")
+      IO.puts("║           ⚠️  ACTIVE SYSTEM MODIFICATIONS ⚠️              ║")
+      IO.puts("╚═══════════════════════════════════════════════════════════╝" <> IO.ANSI.reset())
+
+      if state.killed_servers != [] do
+        IO.puts(IO.ANSI.red() <> "   Dead servers: #{inspect(state.killed_servers)}" <> IO.ANSI.reset())
+      end
+
+      if state.killed_proxies != [] do
+        IO.puts(IO.ANSI.red() <> "   Dead proxies: #{inspect(state.killed_proxies)}" <> IO.ANSI.reset())
+      end
+
+      if state.recent_actions != [] do
+        IO.puts(IO.ANSI.cyan() <> "   Recent actions:" <> IO.ANSI.reset())
+        Enum.each(Enum.take(state.recent_actions, 3), fn action ->
+          IO.puts("     - #{action}")
+        end)
+      end
+
+      IO.puts("")
+    end
+  end
+
+  # ============================================================================
+  # MAIN MENU
+  # ============================================================================
+
+  def menu do
+    display_status_banner()
+    #display_menu()
+    Menus.display_options_menu()
+
+
+    choice = IO.gets("\nSelect option: ") |> String.trim()
+
+    case choice do
+      "1" -> failure_controls()
+      "2" -> anti_entropy_controls()
+      "3" -> clear_all_and_restore()
+      "4" -> :main_menu
+      _ ->
+        IO.puts("Invalid option")
+        menu()
+    end
+  end
+
+
+
+  # ============================================================================
+  # FAILURE CONTROLS
+  # ============================================================================
+
+  defp failure_controls do
+    display_status_banner()
+
+    IO.puts("\n┌─────────────────────────────────────────────────────────┐")
+    IO.puts("│              FAILURE INJECTION CONTROLS                 │")
+    IO.puts("├─────────────────────────────────────────────────────────┤")
+    IO.puts("│  1. Kill a Server                                       │")
+    IO.puts("│  2. Revive a Server                                     │")
+    IO.puts("│  3. Kill a Proxy                                        │")
+    IO.puts("│  4. Revive a Proxy                                      │")
+    IO.puts("│  5. View System Health Status                           │")
+    IO.puts("│  6. Back                                                │")
+    IO.puts("└─────────────────────────────────────────────────────────┘")
+
+    choice = IO.gets("\nSelect option: ") |> String.trim()
+
+    case choice do
+      "1" -> kill_server_menu()
+      "2" -> revive_server_menu()
+      "3" -> kill_proxy_menu()
+      "4" -> revive_proxy_menu()
+      "5" -> view_health_and_return()
+      "6" -> menu()
+      _ ->
+        IO.puts("Invalid option")
+        failure_controls()
+    end
+  end
+
+  defp kill_server_menu do
+    IO.puts("\nAvailable servers: server1, server2, server3, server4, server5")
+    server_str = IO.gets("Enter server to kill: ") |> String.trim()
+    server = String.to_atom(server_str)
+
+    if server in [:server1, :server2, :server3, :server4, :server5] do
+      IO.puts("\n Killing #{server}...")
+
+      case Demo.FailureInjection.kill_server(server) do
+        :ok ->
+          record_kill_server(server)
+          IO.puts(IO.ANSI.green() <> "\n✓ #{server} has been killed" <> IO.ANSI.reset())
+        {:error, reason} ->
+          IO.puts(IO.ANSI.red() <> "\n✗ Failed: #{inspect(reason)}" <> IO.ANSI.reset())
+      end
+    else
+      IO.puts("\n✗ Invalid server name")
+    end
+
+    IO.gets("\nPress Enter to continue...")
+    failure_controls()
+  end
+
+  defp revive_server_menu do
+    dead_servers = Enum.filter(@servers, fn server ->
+      Demo.FailureInjection.get_server_status(server) == :dead
+    end)
+
+    if dead_servers == [] do
+      IO.puts("\n✓ No servers are currently dead")
+      IO.gets("\nPress Enter to continue...")
+      failure_controls()
+    else
+      IO.puts("\nCurrently dead servers: #{inspect(dead_servers)}")
+      server_str = IO.gets("Enter server to revive: ") |> String.trim()
+      server = String.to_atom(server_str)
+
+      IO.puts("\n Reviving #{server}...")
+
+      case Demo.FailureInjection.restart_server(server) do
+        :ok ->
+          record_revive_server(server)
+          IO.puts(IO.ANSI.green() <> "\n✓ #{server} has been revived" <> IO.ANSI.reset())
+          IO.puts("\n What happens now:")
+          IO.puts("  • Server rejoins gossip membership")
+          IO.puts("  • Hinted handoff delivers queued operations")
+          IO.puts("  • Anti-entropy syncs any missed updates")
+          IO.puts("  • Check Monitoring to see recovery process")
+        {:error, reason} ->
+          IO.puts(IO.ANSI.red() <> "\n✗ Failed: #{inspect(reason)}" <> IO.ANSI.reset())
+      end
+
+      IO.gets("\nPress Enter to continue...")
+      failure_controls()
+    end
+  end
+
+  defp kill_proxy_menu do
+    IO.puts("\nAvailable proxies: proxy1, proxy2, proxy3")
+    proxy_str = IO.gets("Enter proxy to kill: ") |> String.trim()
+    proxy = String.to_atom(proxy_str)
+
+    if proxy in [:proxy1, :proxy2, :proxy3] do
+      IO.puts("\n Killing #{proxy}...")
+
+      case Demo.FailureInjection.kill_proxy(proxy) do
+        :ok ->
+          record_kill_proxy(proxy)
+          IO.puts(IO.ANSI.green() <> "\n✓ #{proxy} has been killed" <> IO.ANSI.reset())
+        {:error, reason} ->
+          IO.puts(IO.ANSI.red() <> "\n✗ Failed: #{inspect(reason)}" <> IO.ANSI.reset())
+      end
+    else
+      IO.puts("\n✗ Invalid proxy name")
+    end
+
+    IO.gets("\nPress Enter to continue...")
+    failure_controls()
+  end
+
+  defp revive_proxy_menu do
+    dead_proxies = Enum.filter(@proxies, fn proxy ->
+      Demo.FailureInjection.get_proxy_status(proxy) == :dead
+    end)
+
+    if dead_proxies == [] do
+      IO.puts("\n✓ No proxies are currently dead")
+      IO.gets("\nPress Enter to continue...")
+      failure_controls()
+    else
+      IO.puts("\nCurrently dead proxies: #{inspect(dead_proxies)}")
+      proxy_str = IO.gets("Enter proxy to revive: ") |> String.trim()
+      proxy = String.to_atom(proxy_str)
+
+      IO.puts("\n Reviving #{proxy}...")
+
+      case Demo.FailureInjection.restart_proxy(proxy) do
+        :ok ->
+          record_revive_proxy(proxy)
+          IO.puts(IO.ANSI.green() <> "\n✓ #{proxy} has been revived" <> IO.ANSI.reset())
+        {:error, reason} ->
+          IO.puts(IO.ANSI.red() <> "\n✗ Failed: #{inspect(reason)}" <> IO.ANSI.reset())
+      end
+
+      IO.gets("\nPress Enter to continue...")
+      failure_controls()
+    end
+  end
+
+  defp view_health_and_return do
+    Demo.FailureInjection.view_system_health_simple()
+    IO.gets("\nPress Enter to continue...")
+    failure_controls()
+  end
+
+  # ============================================================================
+  # ANTI-ENTROPY CONTROLS
+  # ============================================================================
+
+  defp anti_entropy_controls do
+    display_status_banner()
+
+    IO.puts("\n┌─────────────────────────────────────────────────────────┐")
+    IO.puts("│              ANTI-ENTROPY CONTROLS                      │")
+    IO.puts("├─────────────────────────────────────────────────────────┤")
+    IO.puts("│  1. Trigger Anti-Entropy on ALL servers                 │")
+    IO.puts("│  2. Trigger Anti-Entropy on specific server             │")
+    IO.puts("│  3. View Anti-Entropy statistics                        │")
+    IO.puts("│  4. Back                                                │")
+    IO.puts("└─────────────────────────────────────────────────────────┘")
+
+    choice = IO.gets("\nSelect option: ") |> String.trim()
+
+    case choice do
+      "1" -> trigger_all_servers()
+      "2" -> trigger_specific_server()
+      "3" -> view_ae_stats()
+      "4" -> menu()
+      _ ->
+        IO.puts("Invalid option")
+        anti_entropy_controls()
+    end
+  end
+
+  defp trigger_all_servers do
+    IO.puts("\n Triggering anti-entropy on all servers...")
+
+    servers = [:server1, :server2, :server3, :server4, :server5]
+
+    Enum.each(servers, fn server ->
+      try do
+        AntiEntropy.trigger_sync(server)
+        IO.puts("  ✓ #{server}")
+      catch
+        _, _ -> IO.puts("  ✗ #{server} (failed)")
+      end
+    end)
+
+    record_action("Triggered anti-entropy on all servers")
+
+    IO.puts(IO.ANSI.green() <> "\n✓ Anti-entropy triggered on all servers" <> IO.ANSI.reset())
+
+    IO.gets("\nPress Enter to continue...")
+    anti_entropy_controls()
+  end
+
+  defp trigger_specific_server do
+    IO.puts("\nAvailable servers: server1, server2, server3, server4, server5")
+    server_str = IO.gets("Enter server name: ") |> String.trim()
+    server = String.to_atom(server_str)
+
+    if server in [:server1, :server2, :server3, :server4, :server5] do
+      try do
+        AntiEntropy.trigger_sync(server)
+        record_action("Triggered anti-entropy on #{server}")
+        IO.puts(IO.ANSI.green() <> "\n✓ Anti-entropy triggered on #{server}" <> IO.ANSI.reset())
+      catch
+        _, _ -> IO.puts(IO.ANSI.red() <> "\n✗ Failed to trigger on #{server}" <> IO.ANSI.reset())
+      end
+    else
+      IO.puts("\n✗ Invalid server name")
+    end
+
+    IO.gets("\nPress Enter to continue...")
+    anti_entropy_controls()
+  end
+
+  defp view_ae_stats do
+    IO.puts("\nRedirecting to Monitoring → Anti-Entropy Status...")
+    Process.sleep(1000)
+    Demo.Monitoring.anti_entropy_status()
+    anti_entropy_controls()
+  end
+
+  # ============================================================================
+  # RESTORE ALL
+  # ============================================================================
+
+  defp clear_all_and_restore do
+    dead_servers = Enum.filter(@servers, fn server ->
+      Demo.FailureInjection.get_server_status(server) == :dead
+    end)
+
+    dead_proxies = Enum.filter(@proxies, fn proxy ->
+      Demo.FailureInjection.get_proxy_status(proxy) == :dead
+    end)
+
+    if dead_servers == [] and dead_proxies == [] do
+      IO.puts("\n✓ System is already in normal state (nothing to restore)")
+      IO.gets("\nPress Enter to continue...")
+      menu()
+    else
+      IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
+      IO.puts("║               RESTORE SYSTEM TO NORMAL                    ║")
+      IO.puts("╚═══════════════════════════════════════════════════════════╝")
+
+      IO.puts("\nThis will:")
+      if dead_servers != [], do: IO.puts("  • Revive all dead servers: #{inspect(dead_servers)}")
+      if dead_proxies != [], do: IO.puts("  • Revive all dead proxies: #{inspect(dead_proxies)}")
+      IO.puts("  • Clear modification history")
+
+      confirm = IO.gets("\nContinue? (y/n): ") |> String.trim() |> String.downcase()
+
+      if confirm == "y" do
+        IO.puts("\n Restoring system...")
+
+        # Revive servers
+        Enum.each(dead_servers, fn server ->
+          case Demo.FailureInjection.restart_server(server) do
+            :ok -> IO.puts("  ✓ Revived #{server}")
+            {:error, _} -> IO.puts("  ⚠ #{server} (may already be running)")
+          end
+        end)
+
+        # Revive proxies
+        Enum.each(dead_proxies, fn proxy ->
+          case Demo.FailureInjection.restart_proxy(proxy) do
+            :ok -> IO.puts("  ✓ Revived #{proxy}")
+            {:error, _} -> IO.puts("  ⚠ #{proxy} (may already be running)")
+          end
+        end)
+
+        clear_all()
+
+        IO.puts(IO.ANSI.green() <> "\n✓ System restored to normal state" <> IO.ANSI.reset())
+      else
+        IO.puts("\n✗ Cancelled")
+      end
+
+      IO.gets("\nPress Enter to continue...")
+      menu()
+    end
+  end
+end
