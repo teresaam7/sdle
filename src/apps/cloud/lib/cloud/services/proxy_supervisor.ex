@@ -43,7 +43,20 @@ defmodule Cloud.Proxy.Supervisor do
   Selects a random proxy for load balancing.
   """
   def random_proxy do
-    Enum.random(list_proxies())
+    alive_proxies = list_proxies()
+    |> Enum.filter(fn proxy_id ->
+      case Registry.lookup(Cloud.Proxy.Registry, proxy_id) do
+        [{_pid, _}] -> true
+        [] -> false
+      end
+    end)
+
+    case alive_proxies do
+      [] ->
+        Enum.random(list_proxies())
+      proxies ->
+        Enum.random(proxies)
+    end
   end
 
   def stats do

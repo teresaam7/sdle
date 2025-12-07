@@ -127,7 +127,6 @@ defmodule Demo.Options do
 
   def menu do
     display_status_banner()
-    #display_menu()
     Menus.display_options_menu()
 
 
