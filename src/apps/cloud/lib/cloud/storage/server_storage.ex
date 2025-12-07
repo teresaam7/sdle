@@ -44,4 +44,10 @@ defmodule Cloud.ServerStorage do
     CubDB.select(db)
     |> Enum.map(fn {key, _value} -> key end)
   end
+
+  @doc "Returns the count of all stored lists"
+  def count_lists(db) do
+    CubDB.select(db)
+    |> Enum.count()
+  end
 end

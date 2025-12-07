@@ -37,6 +37,10 @@ defmodule Cloud.Server do
     GenServer.cast(via(server_id), {:replicate, list_id, shopping_list, from_server})
   end
 
+  def stats(server_id) do
+    GenServer.call(via(server_id), :stats, 5_000)
+  end
+
   # Server Callbacks
 
   @impl true
@@ -133,6 +137,19 @@ defmodule Cloud.Server do
       end
 
     {:reply, result, state}
+  end
+
+  @impl true
+  def handle_call(:stats, _from, state) do
+    count = ServerStorage.count_lists(state.db)
+
+    stats = %{
+      id: state.id,
+      status: state.status,
+      list_count: count
+    }
+
+    {:reply, stats, state}
   end
 
 

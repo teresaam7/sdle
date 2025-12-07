@@ -39,19 +39,21 @@ defmodule Demo.Monitoring do
     IO.puts("├────────┼──────────┼────────────┤")
 
     Enum.each(@servers, fn server ->
-      status = try do
+      {status, count} = try do
         case :rpc.call(@cloud_node, Registry, :lookup, [Server.Registry, server]) do
-          [{_pid, _}] -> "✓ Active"
-          [] -> "✗ Down"
-          {:badrpc, _} -> "✗ RPC Error"
+          [{_pid, _}] ->
+            stats = :rpc.call(@cloud_node, Cloud.Server, :stats, [server])
+            {"✓ Active", stats.list_count}
+          [] ->
+            {"✗ Down", "N/A"}
+          {:badrpc, _} ->
+            {"✗ RPC Error", "N/A"}
         end
       catch
-        _, _ -> "✗ Error"
+        _, _ -> {"✗ Error", "N/A"}
       end
 
-      count = "N/A"  # !!!!!!!!!!!!!! podemos remover este count mas achava engraçado de ver so future work
-
-      IO.puts("│ #{String.pad_trailing(to_string(server), 6)} │ #{String.pad_trailing(status, 8)} │ #{String.pad_leading(to_string(count), 9)} │")
+      IO.puts("│ #{String.pad_trailing(to_string(server), 6)} │ #{String.pad_trailing(status, 8)} │ #{String.pad_leading(to_string(count), 10)} │")
     end)
 
     IO.puts("└────────┴──────────┴────────────┘")
