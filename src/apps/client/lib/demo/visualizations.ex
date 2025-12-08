@@ -100,7 +100,7 @@ defmodule Demo.Visualizations do
     IO.puts("")
     IO.puts("    3. Background Processes:")
     IO.puts("       • Gossip: Membership propagation (every 2s)")
-    IO.puts("       • Anti-Entropy: Full sync (every 5min)")
+    IO.puts("       • Anti-Entropy: Full sync (every 1min)")
     IO.puts("       • Hinted Handoff: Retry failed writes (every 10s)")
 
     IO.gets("\nPress Enter to continue...")
