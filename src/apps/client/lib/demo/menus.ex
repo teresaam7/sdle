@@ -17,7 +17,7 @@ defmodule Demo.Menus do
     IO.puts("└─────────────────────────────────────────────────────────┘")
   end
 
-  def display_client_menu do
+  def display_client_menu(list_id) do
     IO.puts("\n┌─────────────────────────────────────────────────────────┐")
     IO.puts("│                  CLIENT OPERATIONS                      │")
     IO.puts("├─────────────────────────────────────────────────────────┤")
@@ -27,7 +27,16 @@ defmodule Demo.Menus do
     IO.puts("│  4. Update Item                                         │")
     IO.puts("│  5. View List                                           │")
     IO.puts("│  6. Sync List                                           │")
-    IO.puts("│  7. Back to Main Menu                                   │")
+    IO.puts("│  7. Change List ID                                      │")
+    IO.puts("│  8. Back to Main Menu                                   │")
+    IO.puts("├─────────────────────────────────────────────────────────┤")
+
+    if list_id do
+      IO.puts("│  Current List: #{String.pad_trailing(list_id, 42)} │")
+    else
+      IO.puts("│  Current List: (none - create or select one)           │")
+    end
+
     IO.puts("└─────────────────────────────────────────────────────────┘")
   end
 

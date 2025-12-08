@@ -60,12 +60,19 @@ defmodule Cloud.HashRingManager do
 
   @impl true
   def handle_call({:add_server, server_id}, _from, ring) do
-    {new_ring, affected} = HashRing.add_server(ring, server_id)
+    server_exists = Enum.any?(ring, fn {_hash, server} -> server == server_id end)
 
-    Logger.info(" HashRingManager: Server #{server_id} added")
-    Logger.info("   Affected servers: #{inspect(affected)}")
+    if server_exists do
+      Logger.debug("HashRingManager: Server #{server_id} already exists in ring, skipping")
+      {:reply, {:ok, []}, ring}
+    else
+      {new_ring, affected} = HashRing.add_server(ring, server_id)
 
-    {:reply, {:ok, affected}, new_ring}
+      Logger.info(" HashRingManager: Server #{server_id} added")
+      Logger.info("   Affected servers: #{inspect(affected)}")
+
+      {:reply, {:ok, affected}, new_ring}
+    end
   end
 
   @impl true
