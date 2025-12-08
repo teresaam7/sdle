@@ -42,6 +42,14 @@ defmodule Demo.ClientOps do
     end
   end
 
+  defp validate_list_id(list_id) do
+    case ClientManager.get_list(list_id) do
+      {:ok, _list} -> {:ok, list_id}
+      {:error, :not_found} -> {:error, :not_found}
+      error -> error
+    end
+  end
+
   defp show_menu(client_id, list_id) do
     Menus.display_client_menu(list_id)
     IO.puts("\nCurrent client: #{client_id}")
@@ -261,9 +269,21 @@ defmodule Demo.ClientOps do
       IO.gets("\nPress Enter to continue...")
       show_menu(client_id, nil)
     else
-      IO.puts("✓ Switched to list: #{new_list_id}")
-      IO.gets("\nPress Enter to continue...")
-      show_menu(client_id, new_list_id)
+      case validate_list_id(new_list_id) do
+        {:ok, _} ->
+          IO.puts("✓ Switched to list: #{new_list_id}")
+          IO.gets("\nPress Enter to continue...")
+          show_menu(client_id, new_list_id)
+        {:error, :not_found} ->
+          IO.puts("✗ List '#{new_list_id}' does not exist.")
+          IO.puts("  Please create it first or check the ID.")
+          IO.gets("\nPress Enter to continue...")
+          show_menu(client_id, nil)
+        error ->
+          IO.puts("✗ Error validating list: #{inspect(error)}")
+          IO.gets("\nPress Enter to continue...")
+          show_menu(client_id, nil)
+      end
     end
   end
 end
