@@ -7,6 +7,8 @@ defmodule Demo.TUI do
   alias Demo.{Menus, ClientOps, Monitoring, Options, Visualizations}
 
   def start(client_id) do
+    Process.put(:client_id, client_id)
+    
     IO.puts("\n")
     IO.puts("═══════════════════════════════════════════════════════════")
     IO.puts("    DISTRIBUTED SHOPPING LIST - DEMO INTERFACE")
@@ -50,7 +52,8 @@ defmodule Demo.TUI do
     end)
   end
 
-  def main_menu(client_id) do
+  def main_menu(client_id \\ nil) do
+    client_id = client_id || Process.get(:client_id)
     Menus.display_main_menu()
 
     choice = IO.gets("\nSelect option: ") |> String.trim()
