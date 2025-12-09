@@ -6,7 +6,7 @@ defmodule Demo.Options do
   alias Cloud.Replication.AntiEntropy
   alias Demo.Menus
 
-
+  @cloud_node :"cloud@127.0.0.1"
   @servers [:server1, :server2, :server3, :server4, :server5]
   @proxies [:proxy1, :proxy2, :proxy3]
   use Agent
@@ -432,7 +432,6 @@ defmodule Demo.Options do
       menu()
     end
   end
-end
 
   # ============================================================================
   # MANAGE SERVERS
@@ -444,10 +443,10 @@ end
     IO.puts("\n┌─────────────────────────────────────────────────────────┐")
     IO.puts("│                  MANAGE SERVERS MENU                    │")
     IO.puts("├─────────────────────────────────────────────────────────┤")
-    IO.puts("│  1. Add a Server                                       │")
-    IO.puts("│  2. Remove a Server                                    │")
-    IO.puts("│  3. View Current Servers                               │")
-    IO.puts("│  4. Back                                               │")
+    IO.puts("│  1. Add a Server                                        │")
+    IO.puts("│  2. Remove a Server                                     │")
+    IO.puts("│  3. View Current Servers                                │")
+    IO.puts("│  4. Back                                                │")
     IO.puts("└─────────────────────────────────────────────────────────┘")
 
     choice = IO.gets("\nSelect option: ") |> String.trim()
@@ -506,7 +505,20 @@ end
   end
 
   defp view_current_servers do
-    IO.puts("\nFeature not yet implemented.")
+    IO.puts("\nConsulting current servers in hash ring...")
+
+    case :rpc.call(@cloud_node, Cloud.HashRingManager, :get_servers, []) do
+      servers when is_list(servers) ->
+        IO.puts("\nCurrent servers in hash ring:")
+        Enum.each(servers, fn s -> IO.puts("  • #{s}") end)
+        IO.puts("\nTotal servers: #{length(servers)}")
+      {:badrpc, reason} ->
+        IO.puts(IO.ANSI.red() <> "\n✗ RPC Failed: #{inspect(reason)}" <> IO.ANSI.reset())
+      other ->
+        IO.puts(IO.ANSI.red() <> "\n✗ Unexpected response: #{inspect(other)}" <> IO.ANSI.reset())
+    end
+
     IO.gets("\nPress Enter to continue...")
     manage_servers_menu()
   end
+end
