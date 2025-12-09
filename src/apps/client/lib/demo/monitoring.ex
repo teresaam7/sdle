@@ -8,6 +8,13 @@ defmodule Demo.Monitoring do
   @cloud_node :"cloud@127.0.0.1"
   @servers [:server1, :server2, :server3, :server4, :server5]
 
+  defp get_current_servers do
+    case :rpc.call(@cloud_node, Cloud.HashRingManager, :get_servers, []) do
+      servers when is_list(servers) -> servers
+      _ -> @servers
+    end
+  end
+
   def menu do
     Menus.display_monitoring_menu()
 
@@ -38,7 +45,8 @@ defmodule Demo.Monitoring do
     IO.puts("│ Server │  Status  │ Data Count │")
     IO.puts("├────────┼──────────┼────────────┤")
 
-    Enum.each(@servers, fn server ->
+    servers = get_current_servers()
+    Enum.each(servers, fn server ->
       {status, count} = try do
         case :rpc.call(@cloud_node, Registry, :lookup, [Server.Registry, server]) do
           [{_pid, _}] ->
@@ -105,7 +113,8 @@ defmodule Demo.Monitoring do
     IO.puts("║                  GOSSIP MEMBERSHIP                        ║")
     IO.puts("╚═══════════════════════════════════════════════════════════╝")
 
-    Enum.each(@servers, fn server ->
+    servers = get_current_servers()
+    Enum.each(servers, fn server ->
       members = try do
         :rpc.call(@cloud_node, Cloud.GossipManager, :get_members, [server])
       catch
@@ -166,7 +175,8 @@ defmodule Demo.Monitoring do
     IO.puts("│  Server  │ Total Syncs│ Lists Checked │ Lists Repaired│ Last Duration│")
     IO.puts("├──────────┼────────────┼───────────────┼──────────────┼──────────────┤")
 
-    Enum.each(@servers, fn server ->
+    servers = get_current_servers()
+    Enum.each(servers, fn server ->
       stats = try do
         :rpc.call(@cloud_node, Cloud.Replication.AntiEntropy, :stats, [server])
       catch

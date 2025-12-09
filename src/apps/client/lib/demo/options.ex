@@ -11,6 +11,13 @@ defmodule Demo.Options do
   @proxies [:proxy1, :proxy2, :proxy3]
   use Agent
 
+  defp get_current_servers do
+    case :rpc.call(@cloud_node, Cloud.HashRingManager, :get_servers, []) do
+      servers when is_list(servers) -> servers
+      _ -> @servers
+    end
+  end
+
   def start_link(_opts \\ []) do
     Agent.start_link(fn -> %{
       killed_servers: [],
@@ -180,11 +187,12 @@ defmodule Demo.Options do
   end
 
   defp kill_server_menu do
-    IO.puts("\nAvailable servers: server1, server2, server3, server4, server5")
+    servers = get_current_servers()
+    IO.puts("\nAvailable servers: #{Enum.join(servers, ", ")}")
     server_str = IO.gets("Enter server to kill: ") |> String.trim()
     server = String.to_atom(server_str)
 
-    if server in [:server1, :server2, :server3, :server4, :server5] do
+    if server in servers do
       IO.puts("\n Killing #{server}...")
 
       case Demo.FailureInjection.kill_server(server) do
@@ -203,7 +211,8 @@ defmodule Demo.Options do
   end
 
   defp revive_server_menu do
-    dead_servers = Enum.filter(@servers, fn server ->
+    servers = get_current_servers()
+    dead_servers = Enum.filter(servers, fn server ->
       Demo.FailureInjection.get_server_status(server) == :dead
     end)
 
@@ -326,7 +335,7 @@ defmodule Demo.Options do
   defp trigger_all_servers do
     IO.puts("\n Triggering anti-entropy on all servers...")
 
-    servers = [:server1, :server2, :server3, :server4, :server5]
+    servers = get_current_servers()
 
     Enum.each(servers, fn server ->
       try do
@@ -346,11 +355,12 @@ defmodule Demo.Options do
   end
 
   defp trigger_specific_server do
-    IO.puts("\nAvailable servers: server1, server2, server3, server4, server5")
+    servers = get_current_servers()
+    IO.puts("\nAvailable servers: #{Enum.join(servers, ", ")}")
     server_str = IO.gets("Enter server name: ") |> String.trim()
     server = String.to_atom(server_str)
 
-    if server in [:server1, :server2, :server3, :server4, :server5] do
+    if server in servers do
       try do
         AntiEntropy.trigger_sync(server)
         record_action("Triggered anti-entropy on #{server}")
@@ -378,7 +388,8 @@ defmodule Demo.Options do
   # ============================================================================
 
   defp clear_all_and_restore do
-    dead_servers = Enum.filter(@servers, fn server ->
+    servers = get_current_servers()
+    dead_servers = Enum.filter(servers, fn server ->
       Demo.FailureInjection.get_server_status(server) == :dead
     end)
 
