@@ -6,7 +6,7 @@ defmodule Demo.TUI do
 
   alias Demo.{Menus, ClientOps, Monitoring, Options, Visualizations}
 
-  def start do
+  def start(client_id) do
     IO.puts("\n")
     IO.puts("═══════════════════════════════════════════════════════════")
     IO.puts("    DISTRIBUTED SHOPPING LIST - DEMO INTERFACE")
@@ -17,7 +17,7 @@ defmodule Demo.TUI do
       :ok ->
         IO.puts("✓ Cloud infrastructure is ready")
         Process.sleep(500)
-        main_menu()
+        main_menu(client_id)
       :error ->
         IO.puts("\n⚠ WARNING: Cloud servers are not available!")
         IO.puts("The demo will work in LOCAL-ONLY mode.")
@@ -27,7 +27,7 @@ defmodule Demo.TUI do
         IO.puts("  iex -S mix")
         IO.puts("\nPress Enter to continue in local-only mode, or Ctrl+C to exit...")
         IO.gets("")
-        main_menu()
+        main_menu(client_id)
     end
   end
 
@@ -50,25 +50,26 @@ defmodule Demo.TUI do
     end)
   end
 
-  def main_menu do
+  def main_menu(client_id) do
     Menus.display_main_menu()
 
     choice = IO.gets("\nSelect option: ") |> String.trim()
 
     case choice do
-      "1" -> ClientOps.menu() |> handle_result()
-      "2" -> Monitoring.menu() |> handle_result()
-      "3" -> Options.menu() |> handle_result()
-      "4" -> Visualizations.menu() |> handle_result()
+      "1" -> ClientOps.menu(client_id) |> handle_result(client_id)
+      "2" -> Monitoring.menu() |> handle_result(client_id)
+      "3" -> Options.menu() |> handle_result(client_id)
+      "4" -> Visualizations.menu() |> handle_result(client_id)
       "5" -> exit_app()
       _ ->
         IO.puts("Invalid option")
-        main_menu()
+        main_menu(client_id)
     end
   end
 
-  defp handle_result(:main_menu), do: main_menu()
-  defp handle_result(_), do: main_menu()
+  defp handle_result(:main_menu, client_id), do: main_menu(client_id)
+  defp handle_result(_, client_id), do: main_menu(client_id)
+
 
   defp exit_app do
     IO.puts("\n")

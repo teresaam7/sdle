@@ -9,37 +9,8 @@ defmodule Demo.ClientOps do
   @doc """
   Main menu for client operations. Ensures a client is started before proceeding.
   """
-  def menu do
-    case get_or_start_client() do
-      {:ok, client_id} ->
-        show_menu(client_id)
-      :main_menu ->
-        :main_menu
-    end
-  end
-
-  defp get_or_start_client do
-    IO.puts("\n" <> String.duplicate("─", 60))
-    client_id = IO.gets("Enter your client ID (e.g., alice, bob): ") |> String.trim()
-
-    if client_id == "" do
-      IO.puts("⚠  No client ID provided. Returning to main menu.")
-      :main_menu
-    else
-      case ClientManager.start_link(client_id: client_id) do
-        {:ok, _} ->
-          IO.puts("✓ Client '#{client_id}' started successfully")
-          {:ok, client_id}
-        {:error, {:already_started, _}} ->
-          IO.puts("✓ Client '#{client_id}' already running")
-          {:ok, client_id}
-        error ->
-          IO.puts("✗ Error starting client: #{inspect(error)}")
-          IO.puts("Press Enter to try again...")
-          IO.gets("")
-          get_or_start_client()
-      end
-    end
+  def menu(client_id) do
+    show_menu(client_id)
   end
 
   defp show_menu(client_id) do
@@ -52,7 +23,7 @@ defmodule Demo.ClientOps do
       "1" -> create_list(client_id)
       "2" -> get_local_list(client_id)
       "3" -> fetch_list(client_id)
-      "4" -> Demo.TUI.main_menu()
+      "4" -> Demo.TUI.main_menu(client_id)
       _ ->
         IO.puts("Invalid option")
         show_menu(client_id)
@@ -104,7 +75,7 @@ defmodule Demo.ClientOps do
   end
 
   defp show_list_menu(client_id, list_id) do
-    Menus.display_list_menu(list_id)
+    Menus.display_list_menu("AAAA", list_id)
 
     choice = IO.gets("\nSelect option: ") |> String.trim()
 
