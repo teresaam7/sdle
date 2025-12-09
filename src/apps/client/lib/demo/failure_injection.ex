@@ -7,9 +7,14 @@ defmodule Demo.FailureInjection do
   require Logger
 
   @cloud_node :"cloud@127.0.0.1"
-  @servers [:server1, :server2, :server3, :server4, :server5]
   @proxies [:proxy1, :proxy2, :proxy3]
 
+  def get_current_servers do
+    case :rpc.call(@cloud_node, Cloud.HashRingManager, :get_servers, []) do
+      servers when is_list(servers) -> servers
+      _ -> [:server1, :server2, :server3, :server4, :server5]
+    end
+  end
 
   def kill_server(server_id) do
     try do
@@ -154,7 +159,8 @@ defmodule Demo.FailureInjection do
 
     IO.puts("\n┌─── SERVERS ─────────────────────────────────────────────┐")
 
-    Enum.each(@servers, fn server ->
+    servers = get_current_servers()
+    Enum.each(servers, fn server ->
       status = get_server_status(server)
       icon = if status == :alive, do: "✓", else: "✗"
       color = if status == :alive, do: IO.ANSI.green(), else: IO.ANSI.red()

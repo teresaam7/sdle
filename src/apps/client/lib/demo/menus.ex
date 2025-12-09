@@ -63,7 +63,8 @@ defmodule Demo.Menus do
       IO.puts("│  1. Failure Injection (Kill/Revive Servers & Proxies)   │")
       IO.puts("│  2. Anti-Entropy Controls (Force Sync)                  │")
       IO.puts("│  3. Clear All & Restore System to Normal                │")
-      IO.puts("│  4. Back to Main Menu                                   │")
+      IO.puts("│  4. Manage Servers (Add/Remove)                         │")
+      IO.puts("│  5. Back to Main Menu                                   │")
       IO.puts("└─────────────────────────────────────────────────────────┘")
     end
 
