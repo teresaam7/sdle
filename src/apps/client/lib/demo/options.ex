@@ -136,7 +136,8 @@ defmodule Demo.Options do
       "1" -> failure_controls()
       "2" -> anti_entropy_controls()
       "3" -> clear_all_and_restore()
-      "4" -> :main_menu
+      "4" -> manage_servers_menu()
+      "5" -> :main_menu
       _ ->
         IO.puts("Invalid option")
         menu()
@@ -432,3 +433,80 @@ defmodule Demo.Options do
     end
   end
 end
+
+  # ============================================================================
+  # MANAGE SERVERS
+  # ============================================================================
+
+  defp manage_servers_menu do
+    display_status_banner()
+
+    IO.puts("\n┌─────────────────────────────────────────────────────────┐")
+    IO.puts("│                  MANAGE SERVERS MENU                    │")
+    IO.puts("├─────────────────────────────────────────────────────────┤")
+    IO.puts("│  1. Add a Server                                       │")
+    IO.puts("│  2. Remove a Server                                    │")
+    IO.puts("│  3. View Current Servers                               │")
+    IO.puts("│  4. Back                                               │")
+    IO.puts("└─────────────────────────────────────────────────────────┘")
+
+    choice = IO.gets("\nSelect option: ") |> String.trim()
+
+    case choice do
+      "1" -> add_server_menu()
+      "2" -> remove_server_menu()
+      "3" -> view_current_servers()
+      "4" -> menu()
+      _ ->
+        IO.puts("Invalid option")
+        manage_servers_menu()
+    end
+  end
+
+  defp add_server_menu do
+    server_str = IO.gets("\nEnter new server name (ex: server6): ") |> String.trim()
+    server = String.to_atom(server_str)
+
+    IO.puts("\nAdding #{server} to hash ring...")
+
+    case :rpc.call(@cloud_node, Cloud.HashRingManager, :add_server, [server]) do
+      {:ok, affected} ->
+        record_action("Added server #{server}")
+        IO.puts(IO.ANSI.green() <> "\n✓ Server #{server} added to hash ring" <> IO.ANSI.reset())
+        IO.puts("  • Affected servers: #{inspect(affected)}")
+      {:error, reason} ->
+        IO.puts(IO.ANSI.red() <> "\n✗ Failed: #{inspect(reason)}" <> IO.ANSI.reset())
+      other ->
+        IO.puts(IO.ANSI.red() <> "\n✗ Unexpected response: #{inspect(other)}" <> IO.ANSI.reset())
+    end
+
+    IO.gets("\nPress Enter to continue...")
+    manage_servers_menu()
+  end
+
+  defp remove_server_menu do
+    server_str = IO.gets("\nEnter server name to remove (ex: server5): ") |> String.trim()
+    server = String.to_atom(server_str)
+
+    IO.puts("\nRemoving #{server} from hash ring...")
+
+    case :rpc.call(@cloud_node, Cloud.HashRingManager, :remove_server, [server]) do
+      {:ok, successors} ->
+        record_action("Removed server #{server}")
+        IO.puts(IO.ANSI.green() <> "\n✓ Server #{server} removed from hash ring" <> IO.ANSI.reset())
+        IO.puts("  • Data transferred to: #{inspect(successors)}")
+      {:error, reason} ->
+        IO.puts(IO.ANSI.red() <> "\n✗ Failed: #{inspect(reason)}" <> IO.ANSI.reset())
+      other ->
+        IO.puts(IO.ANSI.red() <> "\n✗ Unexpected response: #{inspect(other)}" <> IO.ANSI.reset())
+    end
+
+    IO.gets("\nPress Enter to continue...")
+    manage_servers_menu()
+  end
+
+  defp view_current_servers do
+    IO.puts("\nFeature not yet implemented.")
+    IO.gets("\nPress Enter to continue...")
+    manage_servers_menu()
+  end
