@@ -7,13 +7,12 @@ defmodule Demo.FailureInjection do
   require Logger
 
   @cloud_node :"cloud@127.0.0.1"
-  @servers [:server1, :server2, :server3, :server4, :server5]
   @proxies [:proxy1, :proxy2, :proxy3]
 
-  defp get_current_servers do
+  def get_current_servers do
     case :rpc.call(@cloud_node, Cloud.HashRingManager, :get_servers, []) do
       servers when is_list(servers) -> servers
-      _ -> @servers
+      _ -> [:server1, :server2, :server3, :server4, :server5]
     end
   end
 

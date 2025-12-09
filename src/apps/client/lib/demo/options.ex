@@ -7,14 +7,13 @@ defmodule Demo.Options do
   alias Demo.Menus
 
   @cloud_node :"cloud@127.0.0.1"
-  @servers [:server1, :server2, :server3, :server4, :server5]
   @proxies [:proxy1, :proxy2, :proxy3]
   use Agent
 
-  defp get_current_servers do
+  def get_current_servers do
     case :rpc.call(@cloud_node, Cloud.HashRingManager, :get_servers, []) do
       servers when is_list(servers) -> servers
-      _ -> @servers
+      _ -> [:server1, :server2, :server3, :server4, :server5]
     end
   end
 
@@ -106,7 +105,7 @@ defmodule Demo.Options do
 
     if state.killed_servers != [] or state.killed_proxies != [] or state.recent_actions != [] do
       IO.puts("\n" <> IO.ANSI.yellow() <> "╔═══════════════════════════════════════════════════════════╗")
-      IO.puts("║           ⚠️  ACTIVE SYSTEM MODIFICATIONS ⚠️              ║")
+      IO.puts("║           ⚠️  ACTIVE SYSTEM MODIFICATIONS ⚠️                ║")
       IO.puts("╚═══════════════════════════════════════════════════════════╝" <> IO.ANSI.reset())
 
       if state.killed_servers != [] do
@@ -231,11 +230,6 @@ defmodule Demo.Options do
         :ok ->
           record_revive_server(server)
           IO.puts(IO.ANSI.green() <> "\n✓ #{server} has been revived" <> IO.ANSI.reset())
-          IO.puts("\n What happens now:")
-          IO.puts("  • Server rejoins gossip membership")
-          IO.puts("  • Hinted handoff delivers queued operations")
-          IO.puts("  • Anti-entropy syncs any missed updates")
-          IO.puts("  • Check Monitoring to see recovery process")
         {:error, reason} ->
           IO.puts(IO.ANSI.red() <> "\n✗ Failed: #{inspect(reason)}" <> IO.ANSI.reset())
       end
@@ -477,15 +471,71 @@ defmodule Demo.Options do
     server_str = IO.gets("\nEnter new server name (ex: server6): ") |> String.trim()
     server = String.to_atom(server_str)
 
-    IO.puts("\nAdding #{server} to hash ring...")
+    IO.puts("\nAdding #{server} to system...")
 
+    # Add to hash ring
     case :rpc.call(@cloud_node, Cloud.HashRingManager, :add_server, [server]) do
       {:ok, affected} ->
-        record_action("Added server #{server}")
-        IO.puts(IO.ANSI.green() <> "\n✓ Server #{server} added to hash ring" <> IO.ANSI.reset())
-        IO.puts("  • Affected servers: #{inspect(affected)}")
+        IO.puts("  ✓ Added to hash ring (affected: #{inspect(affected)})")
+
+        # Start the server process
+        port = get_next_available_port(server)
+        server_spec = Supervisor.child_spec(
+          {Cloud.Server, [id: server, port: port]},
+          id: server
+        )
+
+        case :rpc.call(@cloud_node, Supervisor, :start_child, [Cloud.Supervisor, server_spec]) do
+          {:ok, _pid} ->
+            IO.puts("  ✓ Server process started on port #{port}")
+
+            # Start gossip manager
+            gossip_id = String.to_atom("gossip_#{server}")
+            gossip_spec = Supervisor.child_spec(
+              {Cloud.GossipManager, [node_id: server]},
+              id: gossip_id
+            )
+
+            case :rpc.call(@cloud_node, Supervisor, :start_child, [Cloud.Supervisor, gossip_spec]) do
+              {:ok, _pid} ->
+                IO.puts("  ✓ Gossip manager started")
+
+                # Start anti-entropy
+                ae_id = String.to_atom("ae_#{server}")
+                ae_spec = Supervisor.child_spec(
+                  {Cloud.Replication.AntiEntropy, [node_id: server]},
+                  id: ae_id
+                )
+
+                case :rpc.call(@cloud_node, Supervisor, :start_child, [Cloud.Supervisor, ae_spec]) do
+                  {:ok, _pid} ->
+                    IO.puts("  ✓ Anti-entropy started")
+                    record_action("Added server #{server}")
+                    IO.puts(IO.ANSI.green() <> "\n✓ Server #{server} fully operational!" <> IO.ANSI.reset())
+
+                  {:error, reason} ->
+                    IO.puts(IO.ANSI.yellow() <> "  ⚠ Anti-entropy failed: #{inspect(reason)}" <> IO.ANSI.reset())
+                    IO.puts(IO.ANSI.green() <> "\n✓ Server #{server} added (without anti-entropy)" <> IO.ANSI.reset())
+                    record_action("Added server #{server}")
+                end
+
+              {:error, reason} ->
+                IO.puts(IO.ANSI.yellow() <> "  ⚠ Gossip manager failed: #{inspect(reason)}" <> IO.ANSI.reset())
+                IO.puts(IO.ANSI.green() <> "\n✓ Server #{server} added (without gossip)" <> IO.ANSI.reset())
+                record_action("Added server #{server}")
+            end
+
+          {:error, {:already_started, _pid}} ->
+            IO.puts(IO.ANSI.yellow() <> "  ⚠ Server process already exists" <> IO.ANSI.reset())
+            IO.puts(IO.ANSI.green() <> "\n✓ Server #{server} added to hash ring" <> IO.ANSI.reset())
+            record_action("Added server #{server}")
+
+          {:error, reason} ->
+            IO.puts(IO.ANSI.red() <> "\n✗ Failed to start server process: #{inspect(reason)}" <> IO.ANSI.reset())
+        end
+
       {:error, reason} ->
-        IO.puts(IO.ANSI.red() <> "\n✗ Failed: #{inspect(reason)}" <> IO.ANSI.reset())
+        IO.puts(IO.ANSI.red() <> "\n✗ Failed to add to hash ring: #{inspect(reason)}" <> IO.ANSI.reset())
       other ->
         IO.puts(IO.ANSI.red() <> "\n✗ Unexpected response: #{inspect(other)}" <> IO.ANSI.reset())
     end
@@ -494,19 +544,64 @@ defmodule Demo.Options do
     manage_servers_menu()
   end
 
+  defp get_next_available_port(server) do
+    server_str = Atom.to_string(server)
+    case Regex.run(~r/\d+$/, server_str) do
+      [num_str] ->
+        num = String.to_integer(num_str)
+        5000 + num
+      _ ->
+        5000 + :erlang.phash2(server, 1000)
+    end
+  end
+
   defp remove_server_menu do
     server_str = IO.gets("\nEnter server name to remove (ex: server5): ") |> String.trim()
     server = String.to_atom(server_str)
 
-    IO.puts("\nRemoving #{server} from hash ring...")
+    IO.puts("\nRemoving #{server} from system...")
 
+    # Stop anti-entropy
+    ae_id = String.to_atom("ae_#{server}")
+    case :rpc.call(@cloud_node, Supervisor, :terminate_child, [Cloud.Supervisor, ae_id]) do
+      :ok ->
+        IO.puts("  ✓ Anti-entropy stopped")
+        :rpc.call(@cloud_node, Supervisor, :delete_child, [Cloud.Supervisor, ae_id])
+      {:error, :not_found} ->
+        IO.puts("  • Anti-entropy not running")
+      _ -> :ok
+    end
+
+    # Stop gossip manager
+    gossip_id = String.to_atom("gossip_#{server}")
+    case :rpc.call(@cloud_node, Supervisor, :terminate_child, [Cloud.Supervisor, gossip_id]) do
+      :ok ->
+        IO.puts("  ✓ Gossip manager stopped")
+        :rpc.call(@cloud_node, Supervisor, :delete_child, [Cloud.Supervisor, gossip_id])
+      {:error, :not_found} ->
+        IO.puts("  • Gossip manager not running")
+      _ -> :ok
+    end
+
+    # Stop server process
+    case :rpc.call(@cloud_node, Supervisor, :terminate_child, [Cloud.Supervisor, server]) do
+      :ok ->
+        IO.puts("  ✓ Server process stopped")
+        :rpc.call(@cloud_node, Supervisor, :delete_child, [Cloud.Supervisor, server])
+      {:error, :not_found} ->
+        IO.puts("  • Server process not running")
+      _ -> :ok
+    end
+
+    # Remove from hash ring
     case :rpc.call(@cloud_node, Cloud.HashRingManager, :remove_server, [server]) do
       {:ok, successors} ->
         record_action("Removed server #{server}")
-        IO.puts(IO.ANSI.green() <> "\n✓ Server #{server} removed from hash ring" <> IO.ANSI.reset())
+        IO.puts("  ✓ Removed from hash ring")
+        IO.puts(IO.ANSI.green() <> "\n✓ Server #{server} completely removed" <> IO.ANSI.reset())
         IO.puts("  • Data transferred to: #{inspect(successors)}")
       {:error, reason} ->
-        IO.puts(IO.ANSI.red() <> "\n✗ Failed: #{inspect(reason)}" <> IO.ANSI.reset())
+        IO.puts(IO.ANSI.red() <> "\n✗ Failed to remove from hash ring: #{inspect(reason)}" <> IO.ANSI.reset())
       other ->
         IO.puts(IO.ANSI.red() <> "\n✗ Unexpected response: #{inspect(other)}" <> IO.ANSI.reset())
     end
