@@ -12,7 +12,7 @@ defmodule Demo.ClientOps do
   def menu do
     case get_or_start_client() do
       {:ok, client_id} ->
-        show_menu(client_id, nil)
+        show_menu(client_id)
       :main_menu ->
         :main_menu
     end
@@ -42,36 +42,86 @@ defmodule Demo.ClientOps do
     end
   end
 
-  defp validate_list_id(list_id) do
-    case ClientManager.get_list(list_id) do
-      {:ok, _list} -> {:ok, list_id}
-      {:error, :not_found} -> {:error, :not_found}
-      error -> error
-    end
-  end
-
-  defp show_menu(client_id, list_id) do
-    Menus.display_client_menu(list_id)
+  defp show_menu(client_id) do
+    Menus.display_client_menu()
     IO.puts("\nCurrent client: #{client_id}")
 
     choice = IO.gets("\nSelect option: ") |> String.trim()
 
     case choice do
-      "1" -> create_list(client_id, list_id)
-      "2" -> add_item(client_id, list_id)
-      "3" -> remove_item(client_id, list_id)
-      "4" -> update_item(client_id, list_id)
-      "5" -> view_list(client_id, list_id)
-      "6" -> sync_list(client_id, list_id)
-      "7" -> change_list(client_id, list_id)
-      "8" -> Demo.TUI.main_menu()
+      "1" -> create_list(client_id)
+      "2" -> get_local_list(client_id)
+      "3" -> fetch_list(client_id)
+      "4" -> Demo.TUI.main_menu()
       _ ->
         IO.puts("Invalid option")
-        show_menu(client_id, list_id)
+        show_menu(client_id)
     end
   end
 
-  defp create_list(client_id, _list_id) do
+  defp get_local_list(client_id) do
+    list_id = IO.gets("\nEnter list ID: ") |> String.trim()
+
+    if list_id == "" do
+      IO.puts("⚠  No list ID provided.")
+      IO.gets("\nPress Enter to continue...")
+      show_menu(client_id)
+    else
+      case ClientManager.get_list(list_id) do
+        {:ok, _} -> show_list_menu(client_id, list_id)
+        {:error, :not_found} ->
+          IO.puts("✗ List '#{list_id}' does not exist locally.")
+          IO.gets("\nPress Enter to continue...")
+          show_menu(client_id)
+        error ->
+          IO.puts("✗ Error: #{inspect(error)}")
+          IO.gets("\nPress Enter to continue...")
+          show_menu(client_id)
+      end
+    end
+  end
+
+  defp fetch_list(client_id) do
+    list_id = IO.gets("\nEnter list ID to fetch: ") |> String.trim()
+
+    if list_id == "" do
+      IO.puts("⚠  No list ID provided.")
+      IO.gets("\nPress Enter to continue...")
+      show_menu(client_id)
+    else
+      IO.puts("\nFetching list from servers...")
+      case ClientManager.sync_list(list_id) do
+        {:ok, _} ->
+          IO.puts("✓ List fetched successfully")
+          IO.gets("\nPress Enter to continue...")
+          show_list_menu(client_id, list_id)
+        error ->
+          IO.puts("✗ Error: #{inspect(error)}")
+          IO.gets("\nPress Enter to continue...")
+          show_menu(client_id)
+      end
+    end
+  end
+
+  defp show_list_menu(client_id, list_id) do
+    Menus.display_list_menu(list_id)
+
+    choice = IO.gets("\nSelect option: ") |> String.trim()
+
+    case choice do
+      "1" -> add_item(client_id, list_id)
+      "2" -> update_item(client_id, list_id)
+      "3" -> remove_item(client_id, list_id)
+      "4" -> view_list(client_id, list_id)
+      "5" -> sync_list(client_id, list_id)
+      "6" -> show_menu(client_id)
+      _ ->
+        IO.puts("Invalid option")
+        show_list_menu(client_id, list_id)
+    end
+  end
+
+  defp create_list(client_id) do
     name = IO.gets("\nEnter list name: ") |> String.trim()
 
     case ClientManager.create_list(name: name) do
@@ -79,14 +129,13 @@ defmodule Demo.ClientOps do
         IO.puts("✓ List created successfully!")
         IO.puts("  List ID: #{new_list_id}")
         IO.puts("\n⚠  Save this ID to share with other clients")
-        IO.puts("✓ Now working with list: #{new_list_id}")
 
         IO.gets("\nPress Enter to continue...")
-        show_menu(client_id, new_list_id)
+        show_list_menu(client_id, new_list_id)
       error ->
         IO.puts("✗ Error: #{inspect(error)}")
         IO.gets("\nPress Enter to continue...")
-        show_menu(client_id, nil)
+        show_menu(client_id)
     end
   end
 
@@ -94,7 +143,7 @@ defmodule Demo.ClientOps do
     if list_id == nil do
       IO.puts("\n⚠  No list selected. Please create a list first (option 1) or change to an existing list (option 7).")
       IO.gets("\nPress Enter to continue...")
-      show_menu(client_id, list_id)
+      show_menu(client_id)
     else
       item_name = IO.gets("\nEnter item name: ") |> String.trim()
       quantity_str = IO.gets("Enter quantity (default 1): ") |> String.trim()
@@ -116,7 +165,7 @@ defmodule Demo.ClientOps do
       end
 
       IO.gets("\nPress Enter to continue...")
-      show_menu(client_id, list_id)
+      show_menu(client_id)
     end
   end
 
@@ -124,7 +173,7 @@ defmodule Demo.ClientOps do
     if list_id == nil do
       IO.puts("\n⚠  No list selected. Please create a list first (option 1) or change to an existing list (option 7).")
       IO.gets("\nPress Enter to continue...")
-      show_menu(client_id, list_id)
+      show_menu(client_id)
     else
       case ClientManager.get_list(list_id) do
         {:ok, list} ->
@@ -150,7 +199,7 @@ defmodule Demo.ClientOps do
       end
 
       IO.gets("\nPress Enter to continue...")
-      show_menu(client_id, list_id)
+      show_menu(client_id)
     end
   end
 
@@ -158,7 +207,7 @@ defmodule Demo.ClientOps do
     if list_id == nil do
       IO.puts("\n⚠  No list selected. Please create a list first (option 1) or change to an existing list (option 7).")
       IO.gets("\nPress Enter to continue...")
-      show_menu(client_id, list_id)
+      show_menu(client_id)
     else
       case ClientManager.get_list(list_id) do
         {:ok, list} ->
@@ -226,7 +275,7 @@ defmodule Demo.ClientOps do
       end
 
       IO.gets("\nPress Enter to continue...")
-      show_menu(client_id, list_id)
+      show_menu(client_id)
     end
   end
 
@@ -234,12 +283,12 @@ defmodule Demo.ClientOps do
     if list_id == nil do
       IO.puts("\n⚠  No list selected. Please create a list first (option 1) or change to an existing list (option 7).")
       IO.gets("\nPress Enter to continue...")
-      show_menu(client_id, list_id)
+      show_menu(client_id)
     else
       Helpers.display_list_pretty(client_id, list_id)
 
       IO.gets("\nPress Enter to continue...")
-      show_menu(client_id, list_id)
+      show_menu(client_id)
     end
   end
 
@@ -247,7 +296,7 @@ defmodule Demo.ClientOps do
     if list_id == nil do
       IO.puts("\n⚠  No list selected. Please create a list first (option 1) or change to an existing list (option 7).")
       IO.gets("\nPress Enter to continue...")
-      show_menu(client_id, list_id)
+      show_menu(client_id)
     else
       IO.puts("\nSyncing with servers...")
       case ClientManager.sync_list(list_id) do
@@ -256,34 +305,7 @@ defmodule Demo.ClientOps do
       end
 
       Process.sleep(500)
-      show_menu(client_id, list_id)
-    end
-  end
-
-  defp change_list(client_id, _current_list_id) do
-    IO.puts("\n" <> String.duplicate("─", 60))
-    new_list_id = IO.gets("Enter list ID to switch to: ") |> String.trim()
-
-    if new_list_id == "" do
-      IO.puts("⚠  No list ID provided.")
-      IO.gets("\nPress Enter to continue...")
-      show_menu(client_id, nil)
-    else
-      case validate_list_id(new_list_id) do
-        {:ok, _} ->
-          IO.puts("✓ Switched to list: #{new_list_id}")
-          IO.gets("\nPress Enter to continue...")
-          show_menu(client_id, new_list_id)
-        {:error, :not_found} ->
-          IO.puts("✗ List '#{new_list_id}' does not exist.")
-          IO.puts("  Please create it first or check the ID.")
-          IO.gets("\nPress Enter to continue...")
-          show_menu(client_id, nil)
-        error ->
-          IO.puts("✗ Error validating list: #{inspect(error)}")
-          IO.gets("\nPress Enter to continue...")
-          show_menu(client_id, nil)
-      end
+      show_menu(client_id)
     end
   end
 end

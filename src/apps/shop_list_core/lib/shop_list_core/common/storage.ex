@@ -1,4 +1,3 @@
-# lib/client/client_storage.ex
 defmodule ShopListCore.Storage do
   @moduledoc """
   Operations for storage.

@@ -17,27 +17,29 @@ defmodule Demo.Menus do
     IO.puts("└─────────────────────────────────────────────────────────┘")
   end
 
-  def display_client_menu(list_id) do
+  def display_client_menu() do
     IO.puts("\n┌─────────────────────────────────────────────────────────┐")
     IO.puts("│                  CLIENT OPERATIONS                      │")
     IO.puts("├─────────────────────────────────────────────────────────┤")
     IO.puts("│  1. Create Shopping List                                │")
-    IO.puts("│  2. Add Item to List                                    │")
-    IO.puts("│  3. Remove Item from List                               │")
-    IO.puts("│  4. Update Item                                         │")
-    IO.puts("│  5. View List                                           │")
-    IO.puts("│  6. Sync List                                           │")
-    IO.puts("│  7. Change List ID                                      │")
-    IO.puts("│  8. Back to Main Menu                                   │")
+    IO.puts("│  2. Get Local Shopping List                             │")
+    IO.puts("│  3. Fetch Shopping List                                 │")
+    IO.puts("│  4. Back to Main Menu                                   │")
     IO.puts("├─────────────────────────────────────────────────────────┤")
+  end
 
-    if list_id do
-      IO.puts("│  Current List: #{String.pad_trailing(list_id, 42)} │")
-    else
-      IO.puts("│  Current List: (none - create or select one)           │")
-    end
-
-    IO.puts("└─────────────────────────────────────────────────────────┘")
+  def display_list_menu(list_name, list_id) do
+    IO.puts("\n┌─────────────────────────────────────────────────────────┐")
+    IO.puts("│  Shopping List: #{String.pad_trailing(list_name, 42)} │")
+    IO.puts("│  ID: #{String.pad_trailing(list_id, 52)} │")
+    IO.puts("├─────────────────────────────────────────────────────────┤")
+    IO.puts("│  1. Add Item                                            │")
+    IO.puts("│  2. Update Item                                         │")
+    IO.puts("│  3. Remove Item                                         │")
+    IO.puts("│  4. View List                                           │")
+    IO.puts("│  5. Sync List (manual)                                  │")
+    IO.puts("│  6. Back to Client Operations                           │")
+    IO.puts("├─────────────────────────────────────────────────────────┤")
   end
 
   def display_monitoring_menu do
