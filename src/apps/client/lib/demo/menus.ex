@@ -17,26 +17,29 @@ defmodule Demo.Menus do
     IO.puts("└─────────────────────────────────────────────────────────┘")
   end
 
-  def display_client_menu(list_id) do
+  def display_client_menu(client_id) do
     IO.puts("\n┌─────────────────────────────────────────────────────────┐")
-    IO.puts("│                  CLIENT OPERATIONS                      │")
+    IO.puts("│                   CLIENT OPERATIONS                     │")
+    IO.puts("│  Client: #{String.pad_trailing(client_id, 46)} │")
     IO.puts("├─────────────────────────────────────────────────────────┤")
     IO.puts("│  1. Create Shopping List                                │")
-    IO.puts("│  2. Add Item to List                                    │")
-    IO.puts("│  3. Remove Item from List                               │")
-    IO.puts("│  4. Update Item                                         │")
-    IO.puts("│  5. View List                                           │")
-    IO.puts("│  6. Sync List                                           │")
-    IO.puts("│  7. Change List ID                                      │")
-    IO.puts("│  8. Back to Main Menu                                   │")
+    IO.puts("│  2. Get Local Shopping List                             │")
+    IO.puts("│  3. Fetch Shopping List                                 │")
+    IO.puts("│  4. Back to Main Menu                                   │")
+    IO.puts("└─────────────────────────────────────────────────────────┘")
+  end
+
+  def display_list_menu(list_id) do
+    IO.puts("\n┌─────────────────────────────────────────────────────────┐")
+    IO.puts("│               SHOPPING LIST OPERATIONS                  │")
+    IO.puts("│  ID: #{String.pad_trailing(list_id, 50)} │")
     IO.puts("├─────────────────────────────────────────────────────────┤")
-
-    if list_id do
-      IO.puts("│  Current List: #{String.pad_trailing(list_id, 42)} │")
-    else
-      IO.puts("│  Current List: (none - create or select one)           │")
-    end
-
+    IO.puts("│  1. Add Item                                            │")
+    IO.puts("│  2. Update Item                                         │")
+    IO.puts("│  3. Remove Item                                         │")
+    IO.puts("│  4. View List                                           │")
+    IO.puts("│  5. Sync List (manual)                                  │")
+    IO.puts("│  6. Back to Client Operations                           │")
     IO.puts("└─────────────────────────────────────────────────────────┘")
   end
 
