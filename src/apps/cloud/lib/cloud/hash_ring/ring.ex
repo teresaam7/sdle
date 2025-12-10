@@ -75,8 +75,14 @@ defmodule Cloud.HashRing do
     {new_ring, server_to_remove, successors}
   end
 
+  def get_servers(ring) do
+    ring
+    |> Enum.map(fn {_, s} -> s end)
+    |> Enum.uniq()
+  end
+
   def stats(ring) do
-    servers = ring |> Enum.map(fn {_, s} -> s end) |> Enum.uniq()
+    servers = get_servers(ring)
 
     distribution = Enum.reduce(ring, %{}, fn {_hash, server}, acc ->
       Map.update(acc, server, 1, &(&1 + 1))
@@ -85,6 +91,7 @@ defmodule Cloud.HashRing do
     %{
       total_nodes: length(ring),
       physical_servers: length(servers),
+      servers: servers,
       virtual_nodes_per_server: div(length(ring), length(servers)),
       distribution: distribution
     }

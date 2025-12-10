@@ -34,6 +34,10 @@ defmodule Cloud.HashRingManager do
     GenServer.call(__MODULE__, :stats)
   end
 
+  def get_servers do
+    GenServer.call(__MODULE__, :get_servers)
+  end
+
 
   @impl true
   def init(opts) do
@@ -89,5 +93,11 @@ defmodule Cloud.HashRingManager do
   def handle_call(:stats, _from, ring) do
     stats = HashRing.stats(ring)
     {:reply, stats, ring}
+  end
+
+  @impl true
+  def handle_call(:get_servers, _from, ring) do
+    servers = HashRing.get_servers(ring)
+    {:reply, servers, ring}
   end
 end

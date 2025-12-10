@@ -29,8 +29,7 @@ defmodule Demo.ClientOps do
   end
 
   defp show_menu(client_id) do
-    Menus.display_client_menu()
-    IO.puts("\nCurrent client: #{client_id}")
+    Menus.display_client_menu(client_id)
 
     choice = IO.gets("\nSelect option: ") |> String.trim()
 
@@ -108,7 +107,7 @@ defmodule Demo.ClientOps do
   end
 
   defp show_list_menu(client_id, list_id) do
-    Menus.display_list_menu("AAAA", list_id)
+    Menus.display_list_menu(list_id)
 
     choice = IO.gets("\nSelect option: ") |> String.trim()
 

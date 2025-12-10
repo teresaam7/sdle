@@ -17,21 +17,22 @@ defmodule Demo.Menus do
     IO.puts("└─────────────────────────────────────────────────────────┘")
   end
 
-  def display_client_menu() do
+  def display_client_menu(client_id) do
     IO.puts("\n┌─────────────────────────────────────────────────────────┐")
-    IO.puts("│                  CLIENT OPERATIONS                      │")
+    IO.puts("│                   CLIENT OPERATIONS                     │")
+    IO.puts("│  Client: #{String.pad_trailing(client_id, 46)} │")
     IO.puts("├─────────────────────────────────────────────────────────┤")
     IO.puts("│  1. Create Shopping List                                │")
     IO.puts("│  2. Get Local Shopping List                             │")
     IO.puts("│  3. Fetch Shopping List                                 │")
     IO.puts("│  4. Back to Main Menu                                   │")
-    IO.puts("├─────────────────────────────────────────────────────────┤")
+    IO.puts("└─────────────────────────────────────────────────────────┘")
   end
 
-  def display_list_menu(list_name, list_id) do
+  def display_list_menu(list_id) do
     IO.puts("\n┌─────────────────────────────────────────────────────────┐")
-    IO.puts("│  Shopping List: #{String.pad_trailing(list_name, 42)} │")
-    IO.puts("│  ID: #{String.pad_trailing(list_id, 52)} │")
+    IO.puts("│               SHOPPING LIST OPERATIONS                  │")
+    IO.puts("│  ID: #{String.pad_trailing(list_id, 50)} │")
     IO.puts("├─────────────────────────────────────────────────────────┤")
     IO.puts("│  1. Add Item                                            │")
     IO.puts("│  2. Update Item                                         │")
@@ -39,7 +40,7 @@ defmodule Demo.Menus do
     IO.puts("│  4. View List                                           │")
     IO.puts("│  5. Sync List (manual)                                  │")
     IO.puts("│  6. Back to Client Operations                           │")
-    IO.puts("├─────────────────────────────────────────────────────────┤")
+    IO.puts("└─────────────────────────────────────────────────────────┘")
   end
 
   def display_monitoring_menu do
@@ -65,7 +66,8 @@ defmodule Demo.Menus do
       IO.puts("│  1. Failure Injection (Kill/Revive Servers & Proxies)   │")
       IO.puts("│  2. Anti-Entropy Controls (Force Sync)                  │")
       IO.puts("│  3. Clear All & Restore System to Normal                │")
-      IO.puts("│  4. Back to Main Menu                                   │")
+      IO.puts("│  4. Manage Servers (Add/Remove)                         │")
+      IO.puts("│  5. Back to Main Menu                                   │")
       IO.puts("└─────────────────────────────────────────────────────────┘")
     end
 
