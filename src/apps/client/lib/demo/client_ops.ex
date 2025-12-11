@@ -152,15 +152,14 @@ defmodule Demo.ClientOps do
     case ClientManager.get_list(list_id) do
       {:ok, list} ->
         IO.puts("\nCurrent items:")
-        list.items
+        visible_items = ShopListCore.List.get_items(list)
+        visible_items
         |> Enum.with_index(1)
-        |> Enum.each(fn {{item_id, item}, idx} ->
-          qty = ShopListCore.PNCounter.value(item.quantity_pn)
-          acq = ShopListCore.PNCounter.value(item.acquired_pn)
+        |> Enum.each(fn {item, idx} ->
           qty = ShopListCore.PNCounter.value(item.quantity_pn)
           acq = ShopListCore.PNCounter.value(item.acquired_pn)
           check_icon = if qty == acq, do: "✓", else: "○"
-          IO.puts("  #{idx}. #{check_icon} #{item.name_lww.value} (qty: #{qty}, acquired: #{acq}) [ID: #{item_id}]")
+          IO.puts("  #{idx}. #{check_icon} #{item.name_lww.value} (qty: #{qty}, acquired: #{acq}) [ID: #{item.id}]")
         end)
 
         item_id = IO.gets("\nEnter item ID to remove: ") |> String.trim()
@@ -181,15 +180,14 @@ defmodule Demo.ClientOps do
     case ClientManager.get_list(list_id) do
       {:ok, list} ->
         IO.puts("\nCurrent items:")
-        list.items
+        visible_items = ShopListCore.List.get_items(list)
+        visible_items
         |> Enum.with_index(1)
-        |> Enum.each(fn {{item_id, item}, idx} ->
-          qty = ShopListCore.PNCounter.value(item.quantity_pn)
-          acq = ShopListCore.PNCounter.value(item.acquired_pn)
+        |> Enum.each(fn {item, idx} ->
           qty = ShopListCore.PNCounter.value(item.quantity_pn)
           acq = ShopListCore.PNCounter.value(item.acquired_pn)
           check_icon = if qty == acq, do: "✓", else: "○"
-          IO.puts("  #{idx}. #{check_icon} #{item.name_lww.value} (qty: #{qty}, acquired: #{acq}) [ID: #{item_id}]")
+          IO.puts("  #{idx}. #{check_icon} #{item.name_lww.value} (qty: #{qty}, acquired: #{acq}) [ID: #{item.id}]")
         end)
 
         item_id = IO.gets("\nEnter item ID to update: ") |> String.trim()

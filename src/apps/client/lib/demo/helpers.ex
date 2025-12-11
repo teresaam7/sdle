@@ -15,13 +15,13 @@ defmodule Demo.Helpers do
         IO.puts("│ Client: #{String.pad_trailing(client_name, 43)} │")
         IO.puts("├─────────────────────────────────────────────────────┤")
 
-        if map_size(list.items) == 0 do
+        visible_items = ShopListCore.List.get_items(list)
+
+        if length(visible_items) == 0 do
           IO.puts("│ (empty list)                                        │")
         else
-          list.items
-          |> Enum.each(fn {_id, item} ->
-            qty = ShopListCore.PNCounter.value(item.quantity_pn)
-            acq = ShopListCore.PNCounter.value(item.acquired_pn)
+          visible_items
+          |> Enum.each(fn item ->
             qty = ShopListCore.PNCounter.value(item.quantity_pn)
             acq = ShopListCore.PNCounter.value(item.acquired_pn)
             checked = qty == acq

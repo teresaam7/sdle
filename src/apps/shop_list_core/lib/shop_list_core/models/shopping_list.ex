@@ -8,7 +8,6 @@ defmodule ShopListCore.List do
   alias ShopListCore.Item
   alias ShopListCore.LWWRegister
   alias ShopListCore.PNCounter
-  alias ShopListCore.EWFlag
 
   defstruct [
     :id,
@@ -40,7 +39,6 @@ defmodule ShopListCore.List do
 
   def remove_item(list, item_id) do
     %{list |
-      items: Map.delete(list.items, item_id),
       tombstone: MapSet.put(list.tombstone, item_id)
     }
   end
@@ -95,10 +93,6 @@ defmodule ShopListCore.List do
 
     merged_items = Map.merge(list1.items, list2.items, fn _key, item1, item2 ->
       merge_items(item1, item2)end)
-
-    merged_items = Map.reject(merged_items, fn {item_id, _item} ->
-      MapSet.member?(merged_tombstone, item_id)
-    end)
 
     %__MODULE__{
       id: list1.id,
