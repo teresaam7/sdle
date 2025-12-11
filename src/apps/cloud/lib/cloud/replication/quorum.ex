@@ -100,7 +100,7 @@ defmodule Cloud.Replication.Quorum do
   defp resolve_conflicts([value]), do: value
   defp resolve_conflicts(values) do
     Enum.reduce(values, fn value, acc ->
-      ShopListCore.ListCRDT.merge(acc, value)
+  ShopListCore.List.merge(acc, value)
     end)
   end
 end

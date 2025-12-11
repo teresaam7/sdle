@@ -167,7 +167,7 @@ defmodule Cloud.Replication.AntiEntropy do
   end
 
   defp all_consistent?(versions) do
-    timestamps = Enum.map(versions, fn {_node, list} -> list.timestamp end)
+    timestamps = Enum.map(versions, fn {_node, list} -> list.name_lww.timestamp end)
     length(Enum.uniq(timestamps)) == 1
   end
 

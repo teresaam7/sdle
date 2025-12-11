@@ -1,4 +1,4 @@
-defmodule ShopListCore.ItemCRDT do
+defmodule ShopListCore.Item do
   @moduledoc """
   Item with CRDT metadata for conflict resolution.
   """
@@ -11,18 +11,16 @@ defmodule ShopListCore.ItemCRDT do
     :id,
     :name_lww,      # LWWRegister - contains name + timestamp
     :quantity_pn,   # PNCounter - contains quantity value
-    :acquired_pn,   # PNCounter - contains acquired value
-    :checked_ew     # EWFlag - contains checked value
+    :acquired_pn    # PNCounter - contains acquired value
   ]
 
 
   def new(name, quantity, client_id, id \\ nil) do
     %__MODULE__{
-      id: id || UUID.uuid4(), 
+      id: id || UUID.uuid4(),
       name_lww: LWWRegister.new(name, 0),
       quantity_pn: PNCounter.new() |> PNCounter.increment(client_id, quantity),
-      acquired_pn: PNCounter.new(),
-      checked_ew: EWFlag.new()
+      acquired_pn: PNCounter.new()
     }
   end
 
@@ -32,7 +30,10 @@ defmodule ShopListCore.ItemCRDT do
     |> update_name(item_data)
     |> update_quantity(item_data)
     |> update_acquired(item_data)
-    |> update_checked(item_data)
+  end
+
+  def checked?(item) do
+    PNCounter.value(item.quantity_pn) == PNCounter.value(item.acquired_pn)
   end
 
 
@@ -97,28 +98,5 @@ defmodule ShopListCore.ItemCRDT do
   end
 
 
-  defp update_checked(item, %{client_id: client_id} = updates) do
-    flag = item.checked_ew
-
-    flag =
-      cond do
-        Map.has_key?(updates, :enable_checked) and updates.enable_checked ->
-          timestamp = System.system_time(:millisecond)
-          EWFlag.enable(flag, client_id, timestamp)
-
-        Map.has_key?(updates, :disable_checked) and updates.disable_checked ->
-          timestamp = System.system_time(:millisecond)
-          EWFlag.disable(flag, client_id, timestamp)
-
-        true ->
-          flag
-      end
-
-    %{item | checked_ew: flag}
-  end
-
-  defp update_checked(item, _updates) do
-    item
-  end
 
 end

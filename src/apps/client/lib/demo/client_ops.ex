@@ -157,8 +157,9 @@ defmodule Demo.ClientOps do
         |> Enum.each(fn {{item_id, item}, idx} ->
           qty = ShopListCore.PNCounter.value(item.quantity_pn)
           acq = ShopListCore.PNCounter.value(item.acquired_pn)
-          checked = ShopListCore.EWFlag.value(item.checked_ew)
-          check_icon = if checked, do: "✓", else: "○"
+          qty = ShopListCore.PNCounter.value(item.quantity_pn)
+          acq = ShopListCore.PNCounter.value(item.acquired_pn)
+          check_icon = if qty == acq, do: "✓", else: "○"
           IO.puts("  #{idx}. #{check_icon} #{item.name_lww.value} (qty: #{qty}, acquired: #{acq}) [ID: #{item_id}]")
         end)
 
@@ -185,8 +186,9 @@ defmodule Demo.ClientOps do
         |> Enum.each(fn {{item_id, item}, idx} ->
           qty = ShopListCore.PNCounter.value(item.quantity_pn)
           acq = ShopListCore.PNCounter.value(item.acquired_pn)
-          checked = ShopListCore.EWFlag.value(item.checked_ew)
-          check_icon = if checked, do: "✓", else: "○"
+          qty = ShopListCore.PNCounter.value(item.quantity_pn)
+          acq = ShopListCore.PNCounter.value(item.acquired_pn)
+          check_icon = if qty == acq, do: "✓", else: "○"
           IO.puts("  #{idx}. #{check_icon} #{item.name_lww.value} (qty: #{qty}, acquired: #{acq}) [ID: #{item_id}]")
         end)
 
@@ -223,12 +225,14 @@ defmodule Demo.ClientOps do
 
           "5" ->
             item = Map.get(list.items, item_id)
-            is_checked = ShopListCore.EWFlag.value(item.checked_ew)
-
+            qty = ShopListCore.PNCounter.value(item.quantity_pn)
+            acq = ShopListCore.PNCounter.value(item.acquired_pn)
+            is_checked = qty == acq
+            # Para marcar como checked, acquired deve ser igual a quantity
             if is_checked do
-              [disable_checked: true, client_id: client_id]
+              [decremented_acquired: qty, client_id: client_id] # desmarca: acquired = 0
             else
-              [enable_checked: true, client_id: client_id]
+              [incremented_acquired: qty - acq, client_id: client_id] # marca: acquired = quantity
             end
 
           _ -> []

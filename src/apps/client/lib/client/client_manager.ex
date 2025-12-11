@@ -2,7 +2,7 @@ defmodule Client.Manager do
   use GenServer
   require Logger
 
-  alias ShopListCore.ListCRDT
+  alias ShopListCore.List
   alias ShopListCore.Storage
 
   @cloud_node :"cloud@127.0.0.1"
@@ -13,6 +13,12 @@ defmodule Client.Manager do
     :db,
     :sync_queue    # %{list_id => [operations]} -> Queue to sync offline operations with servers
   ]
+
+  def push_list(list) do
+    list_id = list.id
+    proxy = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [])
+    :rpc.call(@cloud_node, Cloud.Proxy, :put, [proxy, list_id, {:full_list, list}])
+  end
 
   # Client API -------------------------------------------------------------------------------
   def start_link(opts \\ []) do
@@ -42,8 +48,14 @@ defmodule Client.Manager do
 
   @doc "Get list from servers and merge with local list."
   def sync_list(list_id) do
-    GenServer.call(__MODULE__, {:sync_list, list_id}, 15_000)
+    case get_list(list_id) do
+      {:ok, list} ->
+        push_list(list)
+      error ->
+        error
+    end
   end
+
 
   @doc "Trigger sync of pending operations for a list to servers."
   def sync_operations(list_id) do
@@ -64,8 +76,9 @@ defmodule Client.Manager do
           |> Enum.each(fn {_item_id, item} ->
             acquired = ShopListCore.PNCounter.value(item.acquired_pn)
             quantity = ShopListCore.PNCounter.value(item.quantity_pn)
-            checked = ShopListCore.EWFlag.value(item.checked_ew)
-            status = if checked, do: "✓", else: "○"
+            qty = ShopListCore.PNCounter.value(item.quantity_pn)
+            acq = ShopListCore.PNCounter.value(item.acquired_pn)
+            status = if qty == acq, do: "✓", else: "○"
             IO.puts("  #{status} #{item.name_lww.value} (qty: #{quantity}, acquired: #{acquired})")
           end)
         end
@@ -114,7 +127,7 @@ defmodule Client.Manager do
     name = Keyword.get(opts, :name, "Shopping List")
     operation = {:create_list, %{name: name}}
 
-    new_list = ListCRDT.new(list_id, name, state.client_id)
+  new_list = List.new(list_id, name)
     Storage.put(state.cache, state.db, list_id, new_list)
 
     Logger.info("[Client] Created list '#{list_id}' locally")
@@ -140,8 +153,7 @@ defmodule Client.Manager do
         }
         operation = {:add_item, item_data}
 
-        # Apply locally
-        new_list = ListCRDT.add_item(list, item_data, state.client_id)
+        new_list = List.add_item(list, item_data)
         Storage.put(state.cache, state.db, list_id, new_list)
         Logger.info("[Client] Added '#{item_name}' locally")
 
@@ -162,7 +174,7 @@ defmodule Client.Manager do
       {:ok, list} ->
         operation = {:remove_item, item_id}
 
-        new_list = ListCRDT.remove_item(list, item_id)
+        new_list = List.remove_item(list, item_id)
         Storage.put(state.cache, state.db, list_id, new_list)
 
         new_state = enqueue_sync(state, list_id, operation)
@@ -190,7 +202,7 @@ defmodule Client.Manager do
 
         operation = {:update_item, item_id, item_data}
 
-        new_list = ListCRDT.update_item(list, item_id, item_data, state.client_id)
+        new_list = List.update_item(list, item_id, item_data)
         Storage.put(state.cache, state.db, list_id, new_list)
 
         new_state = enqueue_sync(state, list_id, operation)
@@ -219,7 +231,7 @@ defmodule Client.Manager do
         case :rpc.call(@cloud_node, Cloud.Proxy, :get, [proxy, list_id]) do
           {:ok, server_list} ->
             # CRDT merge
-            merged = ListCRDT.merge(local_list, server_list)
+            merged = List.merge(local_list, server_list)
             Storage.put(state.cache, state.db, list_id, merged)
 
             # Push merged back to server
