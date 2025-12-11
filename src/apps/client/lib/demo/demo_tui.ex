@@ -8,12 +8,20 @@ defmodule Demo.TUI do
 
   def start(client_id) do
     Process.put(:client_id, client_id)
-    
+
     IO.puts("\n")
     IO.puts("═══════════════════════════════════════════════════════════")
     IO.puts("    DISTRIBUTED SHOPPING LIST - DEMO INTERFACE")
     IO.puts("═══════════════════════════════════════════════════════════")
     IO.puts("\nChecking cloud infrastructure...")
+
+    case Client.Manager.start_link(client_id: client_id) do
+      {:ok, _} -> IO.puts("✓ Client initialized")
+      {:error, {:already_started, _}} -> IO.puts("✓ Client already running")
+      error -> IO.puts("⚠ Warning: #{inspect(error)}")
+    end
+
+    Process.sleep(500)
 
     case check_cloud_available() do
       :ok ->

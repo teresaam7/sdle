@@ -2,7 +2,7 @@ defmodule Cloud.ProxyTest do
   use ExUnit.Case, async: false
 
   alias Cloud.Proxy
-  alias ShopListCore.ListCRDT
+  alias ShopListCore.List
 
   @moduletag :proxy_test
 
@@ -25,7 +25,7 @@ defmodule Cloud.ProxyTest do
       metadata = %{name: "Shopping List", owner: "user1"}
 
       assert {:ok, list, nodes} = Proxy.create_list(:proxy1, list_id, metadata)
-      assert %ListCRDT{} = list
+  assert %List{} = list
       assert list.id == list_id
       assert is_list(nodes)
       assert length(nodes) >= 2
@@ -35,7 +35,7 @@ defmodule Cloud.ProxyTest do
       metadata = %{name: "Todo List", owner: "user2"}
 
       assert {:ok, list, nodes} = Proxy.create_list(:proxy2, list_id, metadata)
-      assert %ListCRDT{} = list
+  assert %List{} = list
       assert is_list(nodes)
     end
 
@@ -43,7 +43,7 @@ defmodule Cloud.ProxyTest do
       metadata = %{name: "Groceries", owner: "user3"}
 
       assert {:ok, list, nodes} = Proxy.create_list(:proxy3, list_id, metadata)
-      assert %ListCRDT{} = list
+  assert %List{} = list
       assert is_list(nodes)
     end
 
@@ -75,7 +75,7 @@ defmodule Cloud.ProxyTest do
       assert {:ok, _nodes} = Proxy.put(:proxy1, list_id, operation)
 
       assert {:ok, list} = Proxy.get(:proxy1, list_id)
-      assert %ListCRDT{} = list
+  assert %List{} = list
       assert list.id == list_id
       assert map_size(list.items) > 0
     end
@@ -106,7 +106,7 @@ defmodule Cloud.ProxyTest do
       assert {:ok, _nodes} = Proxy.put(:proxy2, list_id, operation)
 
       assert {:ok, list} = Proxy.get(:proxy3, list_id)
-      assert %ListCRDT{} = list
+  assert %List{} = list
       assert map_size(list.items) > 0
     end
 
@@ -162,7 +162,7 @@ defmodule Cloud.ProxyTest do
       case Proxy.get(:proxy1, non_existent_list) do
         {:error, _reason} -> :ok
         {:ok, list} ->
-          assert %ListCRDT{} = list
+          assert %List{} = list
           assert map_size(list.items) == 0
       end
     end
@@ -330,7 +330,7 @@ defmodule Cloud.ProxyTest do
       }})
 
       assert {:ok, list} = Proxy.get(:proxy1, list_id)
-      assert %ListCRDT{} = list
+  assert %List{} = list
     end
   end
 

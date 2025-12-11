@@ -7,25 +7,10 @@ defmodule Demo.ClientOps do
   alias Demo.{Menus, Helpers}
 
   @doc """
-  Main menu for client operations. Ensures a client is started before proceeding.
+  Main menu for client operations.
   """
   def menu(client_id) do
-    start_client(client_id)
     show_menu(client_id)
-  end
-
-  defp start_client(client_id) do
-    case ClientManager.start_link(client_id: client_id) do
-      {:ok, _} ->
-        IO.puts("✓ Client '#{client_id}' started successfully")
-        {:ok, client_id}
-      error ->
-        IO.puts("✗ Error starting client: #{inspect(error)}")
-        IO.puts("Press Enter to continue...")
-        IO.gets("")
-        client_id = "client_#{UUID.uuid4()}"
-        start_client(client_id)
-    end
   end
 
   defp show_menu(client_id) do
@@ -37,7 +22,8 @@ defmodule Demo.ClientOps do
       "1" -> create_list(client_id)
       "2" -> get_local_list(client_id)
       "3" -> fetch_list(client_id)
-      "4" -> Demo.TUI.main_menu(client_id)
+      "4" -> toggle_auto_pull(client_id)
+      "5" -> Demo.TUI.main_menu(client_id)
       _ ->
         IO.puts("Invalid option")
         show_menu(client_id)
@@ -117,7 +103,8 @@ defmodule Demo.ClientOps do
       "3" -> remove_item(client_id, list_id)
       "4" -> view_list(client_id, list_id)
       "5" -> sync_list(client_id, list_id)
-      "6" -> show_menu(client_id)
+      "6" -> rename_list(client_id, list_id)
+      "7" -> show_menu(client_id)
       _ ->
         IO.puts("Invalid option")
         show_list_menu(client_id, list_id)
@@ -126,22 +113,27 @@ defmodule Demo.ClientOps do
 
   defp add_item(client_id, list_id) do
     item_name = IO.gets("\nEnter item name: ") |> String.trim()
-    quantity_str = IO.gets("Enter quantity (default 1): ") |> String.trim()
-    acquired_str = IO.gets("Enter acquired amount (default 0): ") |> String.trim()
 
-    quantity = case Integer.parse(quantity_str) do
-      {num, _} -> num
-      _ -> 1
-    end
+    if item_name == "" do
+      IO.puts("⚠  Item name cannot be empty")
+    else
+      quantity_str = IO.gets("Enter quantity (default 1): ") |> String.trim()
+      acquired_str = IO.gets("Enter acquired amount (default 0): ") |> String.trim()
 
-    acquired = case Integer.parse(acquired_str) do
-      {num, _} -> num
-      _ -> 0
-    end
+      quantity = case Integer.parse(quantity_str) do
+        {num, _} -> num
+        _ -> 1
+      end
 
-    case ClientManager.add_item(list_id, item_name, quantity: quantity, acquired: acquired) do
-      {:ok, _} -> IO.puts("✓ Item '#{item_name}' added (qty: #{quantity}, acquired: #{acquired})")
-      error -> IO.puts("✗ Error: #{inspect(error)}")
+      acquired = case Integer.parse(acquired_str) do
+        {num, _} -> num
+        _ -> 0
+      end
+
+      case ClientManager.add_item(list_id, item_name, quantity: quantity, acquired: acquired) do
+        {:ok, _} -> IO.puts("✓ Item '#{item_name}' added (qty: #{quantity}, acquired: #{acquired})")
+        error -> IO.puts("✗ Error: #{inspect(error)}")
+      end
     end
 
     IO.gets("\nPress Enter to continue...")
@@ -152,21 +144,30 @@ defmodule Demo.ClientOps do
     case ClientManager.get_list(list_id) do
       {:ok, list} ->
         IO.puts("\nCurrent items:")
-        list.items
+        visible_items = ShopListCore.List.get_items(list)
+        visible_items
         |> Enum.with_index(1)
-        |> Enum.each(fn {{item_id, item}, idx} ->
+        |> Enum.each(fn {item, idx} ->
           qty = ShopListCore.PNCounter.value(item.quantity_pn)
           acq = ShopListCore.PNCounter.value(item.acquired_pn)
-          checked = ShopListCore.EWFlag.value(item.checked_ew)
-          check_icon = if checked, do: "✓", else: "○"
-          IO.puts("  #{idx}. #{check_icon} #{item.name_lww.value} (qty: #{qty}, acquired: #{acq}) [ID: #{item_id}]")
+          check_icon = if qty == acq, do: "✓", else: "○"
+          IO.puts("  #{idx}. #{check_icon} #{item.name_lww.value} (qty: #{qty}, acquired: #{acq}) [ID: #{item.id}]")
         end)
 
         item_id = IO.gets("\nEnter item ID to remove: ") |> String.trim()
 
-        case ClientManager.remove_item(list_id, item_id) do
-          {:ok, _} -> IO.puts("✓ Item removed")
-          error -> IO.puts("✗ Error: #{inspect(error)}")
+        cond do
+          !Map.has_key?(list.items, item_id) ->
+            IO.puts("✗ Item '#{item_id}' not found")
+
+          MapSet.member?(list.tombstone, item_id) ->
+            IO.puts("☠ Item '#{item_id}' already deleted")
+
+          true ->
+            case ClientManager.remove_item(list_id, item_id) do
+              {:ok, _} -> IO.puts("✓ Item removed")
+              error -> IO.puts("✗ Error: #{inspect(error)}")
+            end
         end
 
       error -> IO.puts("✗ Error: #{inspect(error)}")
@@ -180,63 +181,80 @@ defmodule Demo.ClientOps do
     case ClientManager.get_list(list_id) do
       {:ok, list} ->
         IO.puts("\nCurrent items:")
-        list.items
+        visible_items = ShopListCore.List.get_items(list)
+        visible_items
         |> Enum.with_index(1)
-        |> Enum.each(fn {{item_id, item}, idx} ->
+        |> Enum.each(fn {item, idx} ->
           qty = ShopListCore.PNCounter.value(item.quantity_pn)
           acq = ShopListCore.PNCounter.value(item.acquired_pn)
-          checked = ShopListCore.EWFlag.value(item.checked_ew)
-          check_icon = if checked, do: "✓", else: "○"
-          IO.puts("  #{idx}. #{check_icon} #{item.name_lww.value} (qty: #{qty}, acquired: #{acq}) [ID: #{item_id}]")
+          check_icon = if qty == acq, do: "✓", else: "○"
+          IO.puts("  #{idx}. #{check_icon} #{item.name_lww.value} (qty: #{qty}, acquired: #{acq}) [ID: #{item.id}]")
         end)
 
         item_id = IO.gets("\nEnter item ID to update: ") |> String.trim()
-        IO.puts("\nUpdate options:")
-        IO.puts("  1. Increment quantity")
-        IO.puts("  2. Decrement quantity")
-        IO.puts("  3. Increment acquired")
-        IO.puts("  4. Decrement acquired")
-        IO.puts("  5. Toggle checked status")
 
-        choice = IO.gets("Select: ") |> String.trim()
+        # Validar se item_id existe
+        cond do
+          !Map.has_key?(list.items, item_id) ->
+            IO.puts("✗ Item '#{item_id}' not found")
 
-        opts = case choice do
-          "1" ->
-            amount_str = IO.gets("Amount: ") |> String.trim()
-            {amount, _} = Integer.parse(amount_str)
-            [incremented_quantity: amount, client_id: client_id]
+          MapSet.member?(list.tombstone, item_id) ->
+            IO.puts("☠ Item '#{item_id}' already deleted")
 
-          "2" ->
-            amount_str = IO.gets("Amount: ") |> String.trim()
-            {amount, _} = Integer.parse(amount_str)
-            [decremented_quantity: amount, client_id: client_id]
+          true ->
+            IO.puts("\nUpdate options:")
+            IO.puts("  1. Increment quantity")
+            IO.puts("  2. Decrement quantity")
+            IO.puts("  3. Increment acquired")
+            IO.puts("  4. Decrement acquired")
+            IO.puts("  5. Toggle checked status")
+            IO.puts("  6. Rename item")
 
-          "3" ->
-            amount_str = IO.gets("Amount: ") |> String.trim()
-            {amount, _} = Integer.parse(amount_str)
-            [incremented_acquired: amount, client_id: client_id]
+            choice = IO.gets("Select: ") |> String.trim()
 
-          "4" ->
-            amount_str = IO.gets("Amount: ") |> String.trim()
-            {amount, _} = Integer.parse(amount_str)
-            [decremented_acquired: amount, client_id: client_id]
+            opts = case choice do
+            "1" ->
+              amount_str = IO.gets("Amount: ") |> String.trim()
+              {amount, _} = Integer.parse(amount_str)
+              [incremented_quantity: amount, client_id: client_id]
 
-          "5" ->
-            item = Map.get(list.items, item_id)
-            is_checked = ShopListCore.EWFlag.value(item.checked_ew)
+            "2" ->
+              amount_str = IO.gets("Amount: ") |> String.trim()
+              {amount, _} = Integer.parse(amount_str)
+              [decremented_quantity: amount, client_id: client_id]
 
-            if is_checked do
-              [disable_checked: true, client_id: client_id]
-            else
-              [enable_checked: true, client_id: client_id]
+            "3" ->
+              amount_str = IO.gets("Amount: ") |> String.trim()
+              {amount, _} = Integer.parse(amount_str)
+              [incremented_acquired: amount, client_id: client_id]
+
+            "4" ->
+              amount_str = IO.gets("Amount: ") |> String.trim()
+              {amount, _} = Integer.parse(amount_str)
+              [decremented_acquired: amount, client_id: client_id]
+
+            "5" ->
+              item = Map.get(list.items, item_id)
+              qty = ShopListCore.PNCounter.value(item.quantity_pn)
+              acq = ShopListCore.PNCounter.value(item.acquired_pn)
+              is_checked = qty == acq
+              if is_checked do
+                [decremented_acquired: qty, client_id: client_id]
+              else
+                [incremented_acquired: qty - acq, client_id: client_id]
+              end
+
+            "6" ->
+              new_name = IO.gets("Enter new item name: ") |> String.trim()
+              [item_name: new_name, client_id: client_id]
+
+            _ -> []
+          end
+
+            case ClientManager.update_item(list_id, item_id, opts) do
+              {:ok, _} -> IO.puts("✓ Item updated")
+              error -> IO.puts("✗ Error: #{inspect(error)}")
             end
-
-          _ -> []
-        end
-
-        case ClientManager.update_item(list_id, item_id, opts) do
-          {:ok, _} -> IO.puts("✓ Item updated")
-          error -> IO.puts("✗ Error: #{inspect(error)}")
         end
 
       error -> IO.puts("✗ Error: #{inspect(error)}")
@@ -263,5 +281,79 @@ defmodule Demo.ClientOps do
       Process.sleep(500)
       show_list_menu(client_id, list_id)
   end
+
+  defp rename_list(client_id, list_id) do
+    case ClientManager.get_list(list_id) do
+      {:ok, list} ->
+        IO.puts("\n┌─────────────────────────────────────────────────────────┐")
+        IO.puts("│ Current name: #{String.pad_trailing(list.name_lww.value, 40)}  │")
+        IO.puts("└─────────────────────────────────────────────────────────┘")
+
+        new_name = IO.gets("\nEnter new list name: ") |> String.trim()
+
+        if new_name == "" do
+          IO.puts("⚠  List name unchanged")
+        else
+          case ClientManager.update_list_name(list_id, new_name) do
+            {:ok, _} ->
+              IO.puts("✓ List renamed to '#{new_name}'")
+            error ->
+              IO.puts("✗ Error: #{inspect(error)}")
+          end
+        end
+
+      error ->
+        IO.puts("✗ Error: #{inspect(error)}")
+    end
+
+    IO.gets("\nPress Enter to continue...")
+    show_list_menu(client_id, list_id)
+  end
+
+  defp toggle_auto_pull(client_id) do
+    current_status = ClientManager.get_auto_pull_status()
+    new_status = !current_status
+
+    case ClientManager.toggle_auto_pull(new_status) do
+      :ok ->
+        width = 57
+
+        prev_text = if current_status, do: "✓ ENABLED", else: "○ DISABLED"
+        new_text  = if new_status,    do: "✓ ENABLED", else: "○ DISABLED"
+
+        color = if new_status, do: IO.ANSI.magenta(), else: IO.ANSI.cyan()
+
+        line = fn text ->
+          "│ " <> String.pad_trailing(text, width - 2) <> " │"
+        end
+
+        IO.puts("\n┌" <> String.duplicate("─", width) <> "┐")
+        IO.puts(line.("AUTO-PULL SETTINGS"))
+        IO.puts("├" <> String.duplicate("─", width) <> "┤")
+
+        IO.puts(line.("Previous status: #{prev_text}"))
+
+        colored =
+          "#{color}New status: #{new_text}#{IO.ANSI.reset()}"
+        plain =
+          "New status: #{new_text}"
+
+        IO.puts("│ " <>
+                colored <>
+                String.pad_trailing("", width - 2 - String.length(plain)) <>
+                " │")
+
+        IO.puts("├" <> String.duplicate("─", width) <> "┤")
+        IO.puts(line.("Auto-pull will fetch all lists from server every 30s"))
+        IO.puts("└" <> String.duplicate("─", width) <> "┘")
+
+      error ->
+        IO.puts("✗ Error: #{inspect(error)}")
+    end
+
+    IO.gets("\nPress Enter to continue...")
+    show_menu(client_id)
+  end
+
 
 end

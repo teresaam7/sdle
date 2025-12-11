@@ -2,7 +2,7 @@ defmodule Client.Manager do
   use GenServer
   require Logger
 
-  alias ShopListCore.ListCRDT
+  alias ShopListCore.List
   alias ShopListCore.Storage
 
   @cloud_node :"cloud@127.0.0.1"
@@ -11,8 +11,15 @@ defmodule Client.Manager do
     :client_id,
     :cache,
     :db,
-    :sync_queue    # %{list_id => [operations]} -> Queue to sync offline operations with servers
+    :sync_queue,           # %{list_id => [operations]} -> Queue to sync offline operations with servers
+    :auto_pull_enabled     # true/false -> Enable/disable periodic fetching from server
   ]
+
+  def push_list(list) do
+    list_id = list.id
+    proxy = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [])
+    :rpc.call(@cloud_node, Cloud.Proxy, :put, [proxy, list_id, {:full_list, list}])
+  end
 
   # Client API -------------------------------------------------------------------------------
   def start_link(opts \\ []) do
@@ -36,18 +43,31 @@ defmodule Client.Manager do
     GenServer.call(__MODULE__, {:update_item, list_id, item_id, opts}, 10_000)
   end
 
+  def update_list_name(list_id, new_name) do
+    GenServer.call(__MODULE__, {:update_list_name, list_id, new_name}, 10_000)
+  end
+
   def get_list(list_id) do
     GenServer.call(__MODULE__, {:get_list, list_id}, 5_000)
   end
 
-  @doc "Get list from servers and merge with local list."
+  @doc "Fetch list from servers and merge with local list."
   def sync_list(list_id) do
-    GenServer.call(__MODULE__, {:sync_list, list_id}, 15_000)
+    GenServer.call(__MODULE__, {:sync_list, list_id}, 10_000)
   end
+
 
   @doc "Trigger sync of pending operations for a list to servers."
   def sync_operations(list_id) do
     GenServer.cast(__MODULE__, {:sync_operations, list_id})
+  end
+
+  def toggle_auto_pull(enabled) do
+    GenServer.call(__MODULE__, {:toggle_auto_pull, enabled}, 5_000)
+  end
+
+  def get_auto_pull_status do
+    GenServer.call(__MODULE__, :get_auto_pull_status, 5_000)
   end
 
   def inspect_list(list_id) do
@@ -64,8 +84,9 @@ defmodule Client.Manager do
           |> Enum.each(fn {_item_id, item} ->
             acquired = ShopListCore.PNCounter.value(item.acquired_pn)
             quantity = ShopListCore.PNCounter.value(item.quantity_pn)
-            checked = ShopListCore.EWFlag.value(item.checked_ew)
-            status = if checked, do: "✓", else: "○"
+            qty = ShopListCore.PNCounter.value(item.quantity_pn)
+            acq = ShopListCore.PNCounter.value(item.acquired_pn)
+            status = if qty == acq, do: "✓", else: "○"
             IO.puts("  #{status} #{item.name_lww.value} (qty: #{quantity}, acquired: #{acquired})")
           end)
         end
@@ -95,15 +116,17 @@ defmodule Client.Manager do
       client_id: client_id,
       cache: cache,
       db: db,
-      sync_queue: %{} #:queue.new()
+      sync_queue: %{},
+      auto_pull_enabled: true
     }
 
     # Load from disk
     Storage.load_all(state.cache, state.db)
 
     schedule_periodic_sync()
+    schedule_periodic_pull()
 
-    Logger.info("Client #{client_id} started (local-first mode)")
+    Logger.info("Client #{client_id} started (local-first mode, auto-pull enabled)")
     {:ok, state}
   end
 
@@ -114,7 +137,7 @@ defmodule Client.Manager do
     name = Keyword.get(opts, :name, "Shopping List")
     operation = {:create_list, %{name: name}}
 
-    new_list = ListCRDT.new(list_id, name, state.client_id)
+  new_list = List.new(list_id, name)
     Storage.put(state.cache, state.db, list_id, new_list)
 
     Logger.info("[Client] Created list '#{list_id}' locally")
@@ -140,8 +163,7 @@ defmodule Client.Manager do
         }
         operation = {:add_item, item_data}
 
-        # Apply locally
-        new_list = ListCRDT.add_item(list, item_data, state.client_id)
+        new_list = List.add_item(list, item_data)
         Storage.put(state.cache, state.db, list_id, new_list)
         Logger.info("[Client] Added '#{item_name}' locally")
 
@@ -162,7 +184,7 @@ defmodule Client.Manager do
       {:ok, list} ->
         operation = {:remove_item, item_id}
 
-        new_list = ListCRDT.remove_item(list, item_id)
+        new_list = List.remove_item(list, item_id)
         Storage.put(state.cache, state.db, list_id, new_list)
 
         new_state = enqueue_sync(state, list_id, operation)
@@ -190,7 +212,7 @@ defmodule Client.Manager do
 
         operation = {:update_item, item_id, item_data}
 
-        new_list = ListCRDT.update_item(list, item_id, item_data, state.client_id)
+        new_list = List.update_item(list, item_id, item_data)
         Storage.put(state.cache, state.db, list_id, new_list)
 
         new_state = enqueue_sync(state, list_id, operation)
@@ -219,7 +241,7 @@ defmodule Client.Manager do
         case :rpc.call(@cloud_node, Cloud.Proxy, :get, [proxy, list_id]) do
           {:ok, server_list} ->
             # CRDT merge
-            merged = ListCRDT.merge(local_list, server_list)
+            merged = List.merge(local_list, server_list)
             Storage.put(state.cache, state.db, list_id, merged)
 
             # Push merged back to server
@@ -261,6 +283,37 @@ defmodule Client.Manager do
 
 
   @impl true
+  def handle_call({:update_list_name, list_id, new_name}, _from, state) do
+    case Storage.get(state.cache, state.db, list_id) do
+      {:ok, list} ->
+        updated_list = List.update_name(list, new_name, 0)
+        Storage.put(state.cache, state.db, list_id, updated_list)
+        operation = {:update_list_name, %{new_name: new_name}}
+
+        Logger.info("[Client] Updated list name to '#{new_name}'")
+
+        new_state = enqueue_sync(state, list_id, operation)
+        {:reply, {:ok, updated_list}, new_state}
+
+      {:error, :not_found} ->
+        {:reply, {:error, :list_not_found}, state}
+    end
+  end
+
+  @impl true
+  def handle_call({:toggle_auto_pull, enabled}, _from, state) do
+    status = if enabled, do: "enabled", else: "disabled"
+    Logger.info("[Client] Auto-pull #{status}")
+    {:reply, :ok, %{state | auto_pull_enabled: enabled}}
+  end
+
+  @impl true
+  def handle_call(:get_auto_pull_status, _from, state) do
+    {:reply, state.auto_pull_enabled, state}
+  end
+
+
+  @impl true
   def handle_cast({:sync_operations, list_id}, state) do
     case Map.get(state.sync_queue, list_id) do
       nil ->
@@ -292,6 +345,30 @@ defmodule Client.Manager do
     end
 
     schedule_periodic_sync()
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_info(:periodic_pull, state) do
+    if state.auto_pull_enabled do
+      # Buscar todas as listas locais do servidor
+      all_list_ids = Storage.list_keys(state.db)
+
+      if length(all_list_ids) > 0 do
+        Logger.debug("[Client] Auto-pull: Fetching #{length(all_list_ids)} lists from server")
+
+        Enum.each(all_list_ids, fn list_id ->
+          spawn(fn ->
+            case sync_list(list_id) do
+              {:ok, _} -> Logger.debug("[Client] Auto-pulled list #{list_id}")
+              {:error, reason} -> Logger.debug("[Client] Auto-pull failed for #{list_id}: #{inspect(reason)}")
+            end
+          end)
+        end)
+      end
+    end
+
+    schedule_periodic_pull()
     {:noreply, state}
   end
 
@@ -415,6 +492,10 @@ defmodule Client.Manager do
 
   defp schedule_periodic_sync do
     Process.send_after(self(), :periodic_sync, 15_000)
+  end
+
+  defp schedule_periodic_pull do
+    Process.send_after(self(), :periodic_pull, 30_000)
   end
 
 end

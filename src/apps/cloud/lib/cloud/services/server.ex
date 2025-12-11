@@ -7,7 +7,7 @@ defmodule Cloud.Server do
   use GenServer
   require Logger
 
-  alias ShopListCore.ListCRDT
+  alias ShopListCore.List
   alias Cloud.ServerStorage
 
   defstruct [:id, :port, :cache, :db, :status]
@@ -83,7 +83,7 @@ defmodule Cloud.Server do
             {:reply, {:error, :already_exists}, state}
 
           {:error, :not_found} ->
-            new_list = ListCRDT.new(list_id, metadata.name, state.id)
+            new_list = List.new(list_id, metadata.name)
             ServerStorage.put(state.cache, state.db, list_id, new_list)
 
             Logger.info("#{state.id}: CREATE '#{list_id}'")
@@ -172,31 +172,30 @@ defmodule Cloud.Server do
   end
 
 
-  defp apply_operation(list, operation, replica_id) do
+  defp apply_operation(list, operation, _replica_id) do
     case operation do
+      {:full_list, new_list} ->
+        new_list
       {:add_item, item_id, name, metadata} when is_binary(item_id) and is_binary(name) ->
         item_data = %{
           name: name,
-          client_id: replica_id,
+          client_id: nil,
           quantity: Map.get(metadata, :quantity, 1),
           acquired: Map.get(metadata, :acquired, 0)
         }
-        ListCRDT.add_item(list, item_data, replica_id)
-
+        List.add_item(list, item_data)
       {:add_item, item_data} when is_map(item_data) ->
-        ListCRDT.add_item(list, item_data, replica_id)
-
+        List.add_item(list, item_data)
       {:remove_item, item_id} ->
-        ListCRDT.remove_item(list, item_id)
-
+        List.remove_item(list, item_id)
       {:update_item, item_id, item_data} ->
-        ListCRDT.update_item(list, item_id, item_data, replica_id)
-
+        List.update_item(list, item_id, item_data)
+      {:update_list_name, metadata} ->
+        List.update_name(list, metadata.new_name, 0)
       {:mark_item, item_id} ->
-        ListCRDT.update_item(list, item_id, %{}, replica_id)
-
+        List.update_item(list, item_id, %{})
       {:unmark_item, item_id} ->
-        ListCRDT.update_item(list, item_id, %{}, replica_id)
+        List.update_item(list, item_id, %{})
     end
   end
 end

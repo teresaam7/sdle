@@ -10,31 +10,41 @@ defmodule Demo.Helpers do
   def display_list_pretty(client_name, list_id) do
     case ClientManager.get_list(list_id) do
       {:ok, list} ->
-        IO.puts("\n┌─────────────────────────────────────────────────────┐")
-        IO.puts("│ List: #{String.pad_trailing(list.name_lww.value, 45)} │")
-        IO.puts("│ Client: #{String.pad_trailing(client_name, 43)} │")
-        IO.puts("├─────────────────────────────────────────────────────┤")
+        width = 53  # largura interna
+        IO.puts("\n┌" <> String.duplicate("─", width) <> "┐")
+        IO.puts("│ " <> String.pad_trailing("List: #{list.name_lww.value}", width - 2) <> " │")
+        IO.puts("│ " <> String.pad_trailing("Client: #{client_name}", width - 2) <> " │")
+        IO.puts("├" <> String.duplicate("─", width) <> "┤")
 
-        if map_size(list.items) == 0 do
-          IO.puts("│ (empty list)                                        │")
+        visible_items = ShopListCore.List.get_items(list)
+
+        if visible_items == [] do
+          IO.puts("│ " <> String.pad_trailing("(empty list)", width - 2) <> " │")
         else
-          list.items
-          |> Enum.each(fn {_id, item} ->
+          visible_items
+          |> Enum.each(fn item ->
             qty = ShopListCore.PNCounter.value(item.quantity_pn)
             acq = ShopListCore.PNCounter.value(item.acquired_pn)
-            checked = ShopListCore.EWFlag.value(item.checked_ew)
+            checked = qty == acq
             status = if checked, do: "✓", else: "○"
-            name = String.pad_trailing(item.name_lww.value, 35)
-            IO.puts("│ #{status} #{name} qty: #{String.pad_leading(to_string(qty), 3)} acq: #{String.pad_leading(to_string(acq), 3)} │")
+
+            # Monta o conteúdo da linha
+            line =
+              "#{status} #{String.pad_trailing(item.name_lww.value, 30)}" <>
+              " qty: #{String.pad_leading("#{qty}", 3)}" <>
+              " acq: #{String.pad_leading("#{acq}", 3)}"
+
+            IO.puts("│ " <> String.pad_trailing(line, width - 2) <> " │")
           end)
         end
 
-        IO.puts("└─────────────────────────────────────────────────────┘")
+        IO.puts("└" <> String.duplicate("─", width) <> "┘")
 
       {:error, reason} ->
         IO.puts("\n✗ Error retrieving list: #{inspect(reason)}")
     end
   end
+
 
   def display_system_summary do
     members = try do
