@@ -113,22 +113,27 @@ defmodule Demo.ClientOps do
 
   defp add_item(client_id, list_id) do
     item_name = IO.gets("\nEnter item name: ") |> String.trim()
-    quantity_str = IO.gets("Enter quantity (default 1): ") |> String.trim()
-    acquired_str = IO.gets("Enter acquired amount (default 0): ") |> String.trim()
 
-    quantity = case Integer.parse(quantity_str) do
-      {num, _} -> num
-      _ -> 1
-    end
+    if item_name == "" do
+      IO.puts("⚠  Item name cannot be empty")
+    else
+      quantity_str = IO.gets("Enter quantity (default 1): ") |> String.trim()
+      acquired_str = IO.gets("Enter acquired amount (default 0): ") |> String.trim()
 
-    acquired = case Integer.parse(acquired_str) do
-      {num, _} -> num
-      _ -> 0
-    end
+      quantity = case Integer.parse(quantity_str) do
+        {num, _} -> num
+        _ -> 1
+      end
 
-    case ClientManager.add_item(list_id, item_name, quantity: quantity, acquired: acquired) do
-      {:ok, _} -> IO.puts("✓ Item '#{item_name}' added (qty: #{quantity}, acquired: #{acquired})")
-      error -> IO.puts("✗ Error: #{inspect(error)}")
+      acquired = case Integer.parse(acquired_str) do
+        {num, _} -> num
+        _ -> 0
+      end
+
+      case ClientManager.add_item(list_id, item_name, quantity: quantity, acquired: acquired) do
+        {:ok, _} -> IO.puts("✓ Item '#{item_name}' added (qty: #{quantity}, acquired: #{acquired})")
+        error -> IO.puts("✗ Error: #{inspect(error)}")
+      end
     end
 
     IO.gets("\nPress Enter to continue...")
@@ -151,9 +156,18 @@ defmodule Demo.ClientOps do
 
         item_id = IO.gets("\nEnter item ID to remove: ") |> String.trim()
 
-        case ClientManager.remove_item(list_id, item_id) do
-          {:ok, _} -> IO.puts("✓ Item removed")
-          error -> IO.puts("✗ Error: #{inspect(error)}")
+        cond do
+          !Map.has_key?(list.items, item_id) ->
+            IO.puts("✗ Item '#{item_id}' not found")
+
+          MapSet.member?(list.tombstone, item_id) ->
+            IO.puts("☠ Item '#{item_id}' already deleted")
+
+          true ->
+            case ClientManager.remove_item(list_id, item_id) do
+              {:ok, _} -> IO.puts("✓ Item removed")
+              error -> IO.puts("✗ Error: #{inspect(error)}")
+            end
         end
 
       error -> IO.puts("✗ Error: #{inspect(error)}")
@@ -178,59 +192,69 @@ defmodule Demo.ClientOps do
         end)
 
         item_id = IO.gets("\nEnter item ID to update: ") |> String.trim()
-        IO.puts("\nUpdate options:")
-        IO.puts("  1. Increment quantity")
-        IO.puts("  2. Decrement quantity")
-        IO.puts("  3. Increment acquired")
-        IO.puts("  4. Decrement acquired")
-        IO.puts("  5. Toggle checked status")
-        IO.puts("  6. Rename item")
 
-        choice = IO.gets("Select: ") |> String.trim()
+        # Validar se item_id existe
+        cond do
+          !Map.has_key?(list.items, item_id) ->
+            IO.puts("✗ Item '#{item_id}' not found")
 
-        opts = case choice do
-          "1" ->
-            amount_str = IO.gets("Amount: ") |> String.trim()
-            {amount, _} = Integer.parse(amount_str)
-            [incremented_quantity: amount, client_id: client_id]
+          MapSet.member?(list.tombstone, item_id) ->
+            IO.puts("☠ Item '#{item_id}' already deleted")
 
-          "2" ->
-            amount_str = IO.gets("Amount: ") |> String.trim()
-            {amount, _} = Integer.parse(amount_str)
-            [decremented_quantity: amount, client_id: client_id]
+          true ->
+            IO.puts("\nUpdate options:")
+            IO.puts("  1. Increment quantity")
+            IO.puts("  2. Decrement quantity")
+            IO.puts("  3. Increment acquired")
+            IO.puts("  4. Decrement acquired")
+            IO.puts("  5. Toggle checked status")
+            IO.puts("  6. Rename item")
 
-          "3" ->
-            amount_str = IO.gets("Amount: ") |> String.trim()
-            {amount, _} = Integer.parse(amount_str)
-            [incremented_acquired: amount, client_id: client_id]
+            choice = IO.gets("Select: ") |> String.trim()
 
-          "4" ->
-            amount_str = IO.gets("Amount: ") |> String.trim()
-            {amount, _} = Integer.parse(amount_str)
-            [decremented_acquired: amount, client_id: client_id]
+            opts = case choice do
+            "1" ->
+              amount_str = IO.gets("Amount: ") |> String.trim()
+              {amount, _} = Integer.parse(amount_str)
+              [incremented_quantity: amount, client_id: client_id]
 
-          "5" ->
-            item = Map.get(list.items, item_id)
-            qty = ShopListCore.PNCounter.value(item.quantity_pn)
-            acq = ShopListCore.PNCounter.value(item.acquired_pn)
-            is_checked = qty == acq
-            # Para marcar como checked, acquired deve ser igual a quantity
-            if is_checked do
-              [decremented_acquired: qty, client_id: client_id] # desmarca: acquired = 0
-            else
-              [incremented_acquired: qty - acq, client_id: client_id] # marca: acquired = quantity
+            "2" ->
+              amount_str = IO.gets("Amount: ") |> String.trim()
+              {amount, _} = Integer.parse(amount_str)
+              [decremented_quantity: amount, client_id: client_id]
+
+            "3" ->
+              amount_str = IO.gets("Amount: ") |> String.trim()
+              {amount, _} = Integer.parse(amount_str)
+              [incremented_acquired: amount, client_id: client_id]
+
+            "4" ->
+              amount_str = IO.gets("Amount: ") |> String.trim()
+              {amount, _} = Integer.parse(amount_str)
+              [decremented_acquired: amount, client_id: client_id]
+
+            "5" ->
+              item = Map.get(list.items, item_id)
+              qty = ShopListCore.PNCounter.value(item.quantity_pn)
+              acq = ShopListCore.PNCounter.value(item.acquired_pn)
+              is_checked = qty == acq
+              if is_checked do
+                [decremented_acquired: qty, client_id: client_id]
+              else
+                [incremented_acquired: qty - acq, client_id: client_id]
+              end
+
+            "6" ->
+              new_name = IO.gets("Enter new item name: ") |> String.trim()
+              [item_name: new_name, client_id: client_id]
+
+            _ -> []
+          end
+
+            case ClientManager.update_item(list_id, item_id, opts) do
+              {:ok, _} -> IO.puts("✓ Item updated")
+              error -> IO.puts("✗ Error: #{inspect(error)}")
             end
-
-          "6" ->
-            new_name = IO.gets("Enter new item name: ") |> String.trim()
-            [item_name: new_name, client_id: client_id]
-
-          _ -> []
-        end
-
-        case ClientManager.update_item(list_id, item_id, opts) do
-          {:ok, _} -> IO.puts("✓ Item updated")
-          error -> IO.puts("✗ Error: #{inspect(error)}")
         end
 
       error -> IO.puts("✗ Error: #{inspect(error)}")
@@ -312,7 +336,7 @@ defmodule Demo.ClientOps do
         colored =
           "#{color}New status: #{new_text}#{IO.ANSI.reset()}"
         plain =
-          "New status: #{new_text}"                          
+          "New status: #{new_text}"
 
         IO.puts("│ " <>
                 colored <>
