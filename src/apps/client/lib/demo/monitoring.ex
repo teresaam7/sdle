@@ -24,7 +24,7 @@ defmodule Demo.Monitoring do
       "2" -> proxy_status()
       "3" -> gossip_membership()
       "4" -> replication_stats()
-      "5" -> anti_entropy_status()
+      "5" -> anti_entropy_status(); menu()
       "6" -> hinted_handoff()
       "7" -> hash_ring()
       "8" -> live_monitor()
@@ -188,7 +188,6 @@ defmodule Demo.Monitoring do
     IO.puts("└──────────┴────────────┴───────────────┴──────────────┴──────────────┘")
 
     IO.gets("\nPress Enter to continue...")
-    menu()
   end
 
   defp hinted_handoff do

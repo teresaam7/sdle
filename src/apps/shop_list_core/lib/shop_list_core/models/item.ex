@@ -5,7 +5,6 @@ defmodule ShopListCore.Item do
 
   alias ShopListCore.LWWRegister
   alias ShopListCore.PNCounter
-   alias ShopListCore.EWFlag
 
   defstruct [
     :id,
@@ -15,12 +14,18 @@ defmodule ShopListCore.Item do
   ]
 
 
-  def new(name, quantity, client_id, id \\ nil) do
+  def new(name, quantity, acquired, client_id, id \\ nil) do
+    acquired_pn = if acquired > 0 do
+      PNCounter.new() |> PNCounter.increment(client_id, acquired)
+    else
+      PNCounter.new()
+    end
+
     %__MODULE__{
       id: id || UUID.uuid4(),
       name_lww: LWWRegister.new(name, 0),
       quantity_pn: PNCounter.new() |> PNCounter.increment(client_id, quantity),
-      acquired_pn: PNCounter.new()
+      acquired_pn: acquired_pn
     }
   end
 

@@ -29,7 +29,14 @@ defmodule ShopListCore.List do
 
   def add_item(list, item_data) do
     item_id = Map.get(item_data, :id)
-    item = Item.new(item_data.name, item_data.quantity, item_data.client_id, item_id)
+    acquired = Map.get(item_data, :acquired, 0)
+    item = Item.new(
+      item_data.name,
+      item_data.quantity,
+      acquired,
+      item_data.client_id,
+      item_id
+    )
 
     %{list |
       items: Map.put(list.items, item.id, item),
