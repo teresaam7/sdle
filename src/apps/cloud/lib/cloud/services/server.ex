@@ -190,6 +190,8 @@ defmodule Cloud.Server do
         List.remove_item(list, item_id)
       {:update_item, item_id, item_data} ->
         List.update_item(list, item_id, item_data)
+      {:update_list_name, metadata} ->
+        List.update_name(list, metadata.new_name, 0)
       {:mark_item, item_id} ->
         List.update_item(list, item_id, %{})
       {:unmark_item, item_id} ->

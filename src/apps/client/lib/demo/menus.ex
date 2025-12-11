@@ -39,7 +39,8 @@ defmodule Demo.Menus do
     IO.puts("│  3. Remove Item                                         │")
     IO.puts("│  4. View List                                           │")
     IO.puts("│  5. Sync List (manual)                                  │")
-    IO.puts("│  6. Back to Client Operations                           │")
+    IO.puts("│  6. Rename List                                         │")
+    IO.puts("│  7. Back to Client Operations                           │")
     IO.puts("└─────────────────────────────────────────────────────────┘")
   end
 

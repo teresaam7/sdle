@@ -42,6 +42,10 @@ defmodule Client.Manager do
     GenServer.call(__MODULE__, {:update_item, list_id, item_id, opts}, 10_000)
   end
 
+  def update_list_name(list_id, new_name) do
+    GenServer.call(__MODULE__, {:update_list_name, list_id, new_name}, 10_000)
+  end
+
   def get_list(list_id) do
     GenServer.call(__MODULE__, {:get_list, list_id}, 5_000)
   end
@@ -263,6 +267,25 @@ defmodule Client.Manager do
             Logger.warning("[Client] Failed to fetch: #{inspect(error)}")
             {:reply, {:error, :list_not_found}, state}
         end
+    end
+  end
+
+
+  @impl true
+  def handle_call({:update_list_name, list_id, new_name}, _from, state) do
+    case Storage.get(state.cache, state.db, list_id) do
+      {:ok, list} ->
+        updated_list = List.update_name(list, new_name, 0)
+        Storage.put(state.cache, state.db, list_id, updated_list)
+        operation = {:update_list_name, %{new_name: new_name}}
+
+        Logger.info("[Client] Updated list name to '#{new_name}'")
+
+        new_state = enqueue_sync(state, list_id, operation)
+        {:reply, {:ok, updated_list}, new_state}
+
+      {:error, :not_found} ->
+        {:reply, {:error, :list_not_found}, state}
     end
   end
 

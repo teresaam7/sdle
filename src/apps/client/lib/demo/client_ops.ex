@@ -7,25 +7,10 @@ defmodule Demo.ClientOps do
   alias Demo.{Menus, Helpers}
 
   @doc """
-  Main menu for client operations. Ensures a client is started before proceeding.
+  Main menu for client operations.
   """
   def menu(client_id) do
-    start_client(client_id)
     show_menu(client_id)
-  end
-
-  defp start_client(client_id) do
-    case ClientManager.start_link(client_id: client_id) do
-      {:ok, _} ->
-        IO.puts("✓ Client '#{client_id}' started successfully")
-        {:ok, client_id}
-      error ->
-        IO.puts("✗ Error starting client: #{inspect(error)}")
-        IO.puts("Press Enter to continue...")
-        IO.gets("")
-        client_id = "client_#{UUID.uuid4()}"
-        start_client(client_id)
-    end
   end
 
   defp show_menu(client_id) do
@@ -117,7 +102,8 @@ defmodule Demo.ClientOps do
       "3" -> remove_item(client_id, list_id)
       "4" -> view_list(client_id, list_id)
       "5" -> sync_list(client_id, list_id)
-      "6" -> show_menu(client_id)
+      "6" -> rename_list(client_id, list_id)
+      "7" -> show_menu(client_id)
       _ ->
         IO.puts("Invalid option")
         show_list_menu(client_id, list_id)
@@ -197,6 +183,7 @@ defmodule Demo.ClientOps do
         IO.puts("  3. Increment acquired")
         IO.puts("  4. Decrement acquired")
         IO.puts("  5. Toggle checked status")
+        IO.puts("  6. Rename item")
 
         choice = IO.gets("Select: ") |> String.trim()
 
@@ -233,6 +220,10 @@ defmodule Demo.ClientOps do
               [incremented_acquired: qty - acq, client_id: client_id] # marca: acquired = quantity
             end
 
+          "6" ->
+            new_name = IO.gets("Enter new item name: ") |> String.trim()
+            [item_name: new_name, client_id: client_id]
+
           _ -> []
         end
 
@@ -264,6 +255,34 @@ defmodule Demo.ClientOps do
 
       Process.sleep(500)
       show_list_menu(client_id, list_id)
+  end
+
+  defp rename_list(client_id, list_id) do
+    case ClientManager.get_list(list_id) do
+      {:ok, list} ->
+        IO.puts("\n┌─────────────────────────────────────────────────────────┐")
+        IO.puts("│ Current name: #{String.pad_trailing(list.name_lww.value, 40)}  │")
+        IO.puts("└─────────────────────────────────────────────────────────┘")
+
+        new_name = IO.gets("\nEnter new list name: ") |> String.trim()
+
+        if new_name == "" do
+          IO.puts("⚠  List name unchanged")
+        else
+          case ClientManager.update_list_name(list_id, new_name) do
+            {:ok, _} ->
+              IO.puts("✓ List renamed to '#{new_name}'")
+            error ->
+              IO.puts("✗ Error: #{inspect(error)}")
+          end
+        end
+
+      error ->
+        IO.puts("✗ Error: #{inspect(error)}")
+    end
+
+    IO.gets("\nPress Enter to continue...")
+    show_list_menu(client_id, list_id)
   end
 
 end
