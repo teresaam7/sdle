@@ -11,7 +11,8 @@ defmodule Client.Manager do
     :client_id,
     :cache,
     :db,
-    :sync_queue    # %{list_id => [operations]} -> Queue to sync offline operations with servers
+    :sync_queue,           # %{list_id => [operations]} -> Queue to sync offline operations with servers
+    :auto_pull_enabled     # true/false -> Enable/disable periodic fetching from server
   ]
 
   def push_list(list) do
@@ -61,6 +62,14 @@ defmodule Client.Manager do
     GenServer.cast(__MODULE__, {:sync_operations, list_id})
   end
 
+  def toggle_auto_pull(enabled) do
+    GenServer.call(__MODULE__, {:toggle_auto_pull, enabled}, 5_000)
+  end
+
+  def get_auto_pull_status do
+    GenServer.call(__MODULE__, :get_auto_pull_status, 5_000)
+  end
+
   def inspect_list(list_id) do
     case get_list(list_id) do
       {:ok, crdt} ->
@@ -107,15 +116,17 @@ defmodule Client.Manager do
       client_id: client_id,
       cache: cache,
       db: db,
-      sync_queue: %{} #:queue.new()
+      sync_queue: %{},
+      auto_pull_enabled: true
     }
 
     # Load from disk
     Storage.load_all(state.cache, state.db)
 
     schedule_periodic_sync()
+    schedule_periodic_pull()
 
-    Logger.info("Client #{client_id} started (local-first mode)")
+    Logger.info("Client #{client_id} started (local-first mode, auto-pull enabled)")
     {:ok, state}
   end
 
@@ -289,6 +300,18 @@ defmodule Client.Manager do
     end
   end
 
+  @impl true
+  def handle_call({:toggle_auto_pull, enabled}, _from, state) do
+    status = if enabled, do: "enabled", else: "disabled"
+    Logger.info("[Client] Auto-pull #{status}")
+    {:reply, :ok, %{state | auto_pull_enabled: enabled}}
+  end
+
+  @impl true
+  def handle_call(:get_auto_pull_status, _from, state) do
+    {:reply, state.auto_pull_enabled, state}
+  end
+
 
   @impl true
   def handle_cast({:sync_operations, list_id}, state) do
@@ -322,6 +345,30 @@ defmodule Client.Manager do
     end
 
     schedule_periodic_sync()
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_info(:periodic_pull, state) do
+    if state.auto_pull_enabled do
+      # Buscar todas as listas locais do servidor
+      all_list_ids = Storage.list_keys(state.db)
+
+      if length(all_list_ids) > 0 do
+        Logger.debug("[Client] Auto-pull: Fetching #{length(all_list_ids)} lists from server")
+
+        Enum.each(all_list_ids, fn list_id ->
+          spawn(fn ->
+            case sync_list(list_id) do
+              {:ok, _} -> Logger.debug("[Client] Auto-pulled list #{list_id}")
+              {:error, reason} -> Logger.debug("[Client] Auto-pull failed for #{list_id}: #{inspect(reason)}")
+            end
+          end)
+        end)
+      end
+    end
+
+    schedule_periodic_pull()
     {:noreply, state}
   end
 
@@ -445,6 +492,10 @@ defmodule Client.Manager do
 
   defp schedule_periodic_sync do
     Process.send_after(self(), :periodic_sync, 15_000)
+  end
+
+  defp schedule_periodic_pull do
+    Process.send_after(self(), :periodic_pull, 30_000)
   end
 
 end

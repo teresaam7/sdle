@@ -18,6 +18,11 @@ defmodule Demo.Menus do
   end
 
   def display_client_menu(client_id) do
+    auto_pull_status = Client.Manager.get_auto_pull_status()
+
+    status_color = if auto_pull_status, do: IO.ANSI.magenta(), else: IO.ANSI.cyan()
+    status_text = if auto_pull_status, do: "✓ ON ", else: "○ OFF"
+
     IO.puts("\n┌─────────────────────────────────────────────────────────┐")
     IO.puts("│                   CLIENT OPERATIONS                     │")
     IO.puts("│  Client: #{String.pad_trailing(client_id, 46)} │")
@@ -25,7 +30,8 @@ defmodule Demo.Menus do
     IO.puts("│  1. Create Shopping List                                │")
     IO.puts("│  2. Get Local Shopping List                             │")
     IO.puts("│  3. Fetch Shopping List                                 │")
-    IO.puts("│  4. Back to Main Menu                                   │")
+    IO.puts("│  #{status_color}4. Toggle Auto-Pull#{IO.ANSI.reset()} #{status_color}[#{status_text}#{status_color}]#{IO.ANSI.reset()}#{String.duplicate(" ", 27)} │")
+    IO.puts("│  5. Back to Main Menu                                   │")
     IO.puts("└─────────────────────────────────────────────────────────┘")
   end
 

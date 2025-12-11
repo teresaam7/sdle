@@ -22,7 +22,8 @@ defmodule Demo.ClientOps do
       "1" -> create_list(client_id)
       "2" -> get_local_list(client_id)
       "3" -> fetch_list(client_id)
-      "4" -> Demo.TUI.main_menu(client_id)
+      "4" -> toggle_auto_pull(client_id)
+      "5" -> Demo.TUI.main_menu(client_id)
       _ ->
         IO.puts("Invalid option")
         show_menu(client_id)
@@ -284,5 +285,51 @@ defmodule Demo.ClientOps do
     IO.gets("\nPress Enter to continue...")
     show_list_menu(client_id, list_id)
   end
+
+  defp toggle_auto_pull(client_id) do
+    current_status = ClientManager.get_auto_pull_status()
+    new_status = !current_status
+
+    case ClientManager.toggle_auto_pull(new_status) do
+      :ok ->
+        width = 57
+
+        prev_text = if current_status, do: "✓ ENABLED", else: "○ DISABLED"
+        new_text  = if new_status,    do: "✓ ENABLED", else: "○ DISABLED"
+
+        color = if new_status, do: IO.ANSI.magenta(), else: IO.ANSI.cyan()
+
+        line = fn text ->
+          "│ " <> String.pad_trailing(text, width - 2) <> " │"
+        end
+
+        IO.puts("\n┌" <> String.duplicate("─", width) <> "┐")
+        IO.puts(line.("AUTO-PULL SETTINGS"))
+        IO.puts("├" <> String.duplicate("─", width) <> "┤")
+
+        IO.puts(line.("Previous status: #{prev_text}"))
+
+        colored =
+          "#{color}New status: #{new_text}#{IO.ANSI.reset()}"
+        plain =
+          "New status: #{new_text}"                          
+
+        IO.puts("│ " <>
+                colored <>
+                String.pad_trailing("", width - 2 - String.length(plain)) <>
+                " │")
+
+        IO.puts("├" <> String.duplicate("─", width) <> "┤")
+        IO.puts(line.("Auto-pull will fetch all lists from server every 30s"))
+        IO.puts("└" <> String.duplicate("─", width) <> "┘")
+
+      error ->
+        IO.puts("✗ Error: #{inspect(error)}")
+    end
+
+    IO.gets("\nPress Enter to continue...")
+    show_menu(client_id)
+  end
+
 
 end
