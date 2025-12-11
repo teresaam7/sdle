@@ -36,38 +36,65 @@ defmodule Demo.Monitoring do
   end
 
   defp server_status do
-    IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
-    IO.puts("║                    SERVER STATUS                          ║")
-    IO.puts("╚═══════════════════════════════════════════════════════════╝")
+    col1 = 8
+    col2 = 12
+    col3 = 12
 
-    IO.puts("\n┌────────┬──────────┬────────────┐")
-    IO.puts("│ Server │  Status  │ Data Count │")
-    IO.puts("├────────┼──────────┼────────────┤")
+    IO.puts("\n╔" <> String.duplicate("═", col1 + col2 + col3 + 6) <> "╗")
+    IO.puts("║" <> String.pad_leading("SERVER STATUS", div(col1 + col2 + col3 + 6 + 14, 2)) <>
+            String.pad_trailing("", div(col1 + col2 + col3 + 6 - 14, 2)) <> "║")
+    IO.puts("╚" <> String.duplicate("═", col1 + col2 + col3 + 6) <> "╝")
+
+    IO.puts("\n┌" <>
+              String.duplicate("─", col1) <> "┬" <>
+              String.duplicate("─", col2) <> "┬" <>
+              String.duplicate("─", col3) <> "┐")
+
+    IO.puts("│" <>
+              String.pad_trailing("Server", col1) <> "│" <>
+              String.pad_trailing("Status", col2) <> "│" <>
+              String.pad_trailing("Data Count", col3) <> "│")
+
+    IO.puts("├" <>
+              String.duplicate("─", col1) <> "┼" <>
+              String.duplicate("─", col2) <> "┼" <>
+              String.duplicate("─", col3) <> "┤")
 
     servers = get_current_servers()
-    Enum.each(servers, fn server ->
-      {status, count} = try do
-        case :rpc.call(@cloud_node, Registry, :lookup, [Server.Registry, server]) do
-          [{_pid, _}] ->
-            stats = :rpc.call(@cloud_node, Cloud.Server, :stats, [server])
-            {"✓ Active", stats.list_count}
-          [] ->
-            {"✗ Down", "N/A"}
-          {:badrpc, _} ->
-            {"✗ RPC Error", "N/A"}
-        end
-      catch
-        _, _ -> {"✗ Error", "N/A"}
-      end
 
-      IO.puts("│ #{String.pad_trailing(to_string(server), 6)} │ #{String.pad_trailing(status, 8)} │ #{String.pad_leading(to_string(count), 10)} │")
+    Enum.each(servers, fn server ->
+      {status, count} =
+        try do
+          case :rpc.call(@cloud_node, Registry, :lookup, [Server.Registry, server]) do
+            [{_pid, _}] ->
+              stats = :rpc.call(@cloud_node, Cloud.Server, :stats, [server])
+              {"✓ Active", stats.list_count}
+
+            [] ->
+              {"✗ Down", "N/A"}
+
+            {:badrpc, _} ->
+              {"✗ RPC Err", "N/A"}
+          end
+        catch
+          _, _ -> {"✗ Error", "N/A"}
+        end
+
+      IO.puts("│" <>
+                String.pad_trailing(to_string(server), col1) <> "│" <>
+                String.pad_trailing(status, col2) <> "│" <>
+                String.pad_leading(to_string(count), col3) <> "│")
     end)
 
-    IO.puts("└────────┴──────────┴────────────┘")
+    IO.puts("└" <>
+              String.duplicate("─", col1) <> "┴" <>
+              String.duplicate("─", col2) <> "┴" <>
+              String.duplicate("─", col3) <> "┘")
 
     IO.gets("\nPress Enter to continue...")
     menu()
   end
+
 
   defp proxy_status do
     IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
@@ -166,29 +193,72 @@ defmodule Demo.Monitoring do
   end
 
   def anti_entropy_status do
-    IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
-    IO.puts("║                ANTI-ENTROPY STATUS                        ║")
-    IO.puts("╚═══════════════════════════════════════════════════════════╝")
+    col_server        = 12
+    col_total_syncs   = 14
+    col_lists_checked = 15
+    col_lists_repaired = 14
+    col_last_duration = 14
 
-    IO.puts("\n┌──────────┬────────────┬───────────────┬──────────────┬──────────────┐")
-    IO.puts("│  Server  │ Total Syncs│ Lists Checked │ Lists Repaired│ Last Duration│")
-    IO.puts("├──────────┼────────────┼───────────────┼──────────────┼──────────────┤")
+    total_width =
+      col_server + col_total_syncs + col_lists_checked + col_lists_repaired + col_last_duration + 6
+
+    IO.puts("\n╔" <> String.duplicate("═", total_width) <> "╗")
+    IO.puts("║" <>
+            String.pad_leading("ANTI-ENTROPY STATUS",
+                                div(total_width + String.length("ANTI-ENTROPY STATUS"), 2)) <>
+            String.pad_trailing("", div(total_width - String.length("ANTI-ENTROPY STATUS"), 2)) <>
+            "║")
+    IO.puts("╚" <> String.duplicate("═", total_width) <> "╝")
+
+    IO.puts("\n┌" <>
+              String.duplicate("─", col_server) <> "┬" <>
+              String.duplicate("─", col_total_syncs) <> "┬" <>
+              String.duplicate("─", col_lists_checked) <> "┬" <>
+              String.duplicate("─", col_lists_repaired) <> "┬" <>
+              String.duplicate("─", col_last_duration) <> "┐")
+
+    IO.puts("│" <>
+              String.pad_trailing("Server", col_server) <> "│" <>
+              String.pad_trailing("Total Syncs", col_total_syncs) <> "│" <>
+              String.pad_trailing("Lists Checked", col_lists_checked) <> "│" <>
+              String.pad_trailing("Lists Repaired", col_lists_repaired) <> "│" <>
+              String.pad_trailing("Last Duration", col_last_duration) <> "│")
+
+    IO.puts("├" <>
+              String.duplicate("─", col_server) <> "┼" <>
+              String.duplicate("─", col_total_syncs) <> "┼" <>
+              String.duplicate("─", col_lists_checked) <> "┼" <>
+              String.duplicate("─", col_lists_repaired) <> "┼" <>
+              String.duplicate("─", col_last_duration) <> "┤")
 
     servers = get_current_servers()
     Enum.each(servers, fn server ->
-      stats = try do
-        :rpc.call(@cloud_node, Cloud.Replication.AntiEntropy, :stats, [server])
-      catch
-        _, _ -> %{total_syncs: 0, lists_checked: 0, lists_repaired: 0, last_duration_ms: 0}
-      end
+      stats =
+        try do
+          :rpc.call(@cloud_node, Cloud.Replication.AntiEntropy, :stats, [server])
+        catch
+          _, _ ->
+            %{total_syncs: 0, lists_checked: 0, lists_repaired: 0, last_duration_ms: 0}
+        end
 
-      IO.puts("│ #{String.pad_trailing(to_string(server), 8)} │ #{String.pad_leading(to_string(stats.total_syncs), 10)} │ #{String.pad_leading(to_string(stats.lists_checked), 13)} │ #{String.pad_leading(to_string(stats.lists_repaired), 12)} │ #{String.pad_leading(to_string(stats.last_duration_ms), 9)}ms │")
+      IO.puts("│" <>
+                String.pad_trailing(to_string(server), col_server) <> "│" <>
+                String.pad_leading("#{stats.total_syncs}", col_total_syncs) <> "│" <>
+                String.pad_leading("#{stats.lists_checked}", col_lists_checked) <> "│" <>
+                String.pad_leading("#{stats.lists_repaired}", col_lists_repaired) <> "│" <>
+                String.pad_leading("#{stats.last_duration_ms} ms", col_last_duration) <> "│")
     end)
 
-    IO.puts("└──────────┴────────────┴───────────────┴──────────────┴──────────────┘")
+    IO.puts("└" <>
+              String.duplicate("─", col_server) <> "┴" <>
+              String.duplicate("─", col_total_syncs) <> "┴" <>
+              String.duplicate("─", col_lists_checked) <> "┴" <>
+              String.duplicate("─", col_lists_repaired) <> "┴" <>
+              String.duplicate("─", col_last_duration) <> "┘")
 
     IO.gets("\nPress Enter to continue...")
   end
+
 
   defp hinted_handoff do
     IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
