@@ -9,7 +9,7 @@ defmodule Cloud.Replication.AntiEntropy do
   require Logger
 
   alias Cloud.{HashRingManager, Server}
-  alias ShopListCore.ListCRDT
+  alias ShopListCore.List
 
   @sync_interval :timer.minutes(1)
   #@batch_size 100
@@ -79,7 +79,7 @@ defmodule Cloud.Replication.AntiEntropy do
     start_time = System.monotonic_time(:millisecond)
     Logger.info("[AntiEntropy #{state.node_id}] Starting sync cycle")
 
-    list_ids = get_local_list_ids(state.node_id)
+    list_ids = get_all_list_ids()
 
     {checked, repaired} = Enum.reduce(list_ids, {0, 0}, fn list_id, {checked_acc, repaired_acc} ->
       case sync_list(state.node_id, list_id) do
@@ -101,6 +101,31 @@ defmodule Cloud.Replication.AntiEntropy do
     }
 
     %{state | stats: new_stats, last_sync: DateTime.utc_now()}
+  end
+
+  defp get_all_list_ids() do
+    servers = HashRingManager.get_servers()
+
+    servers
+    |> Enum.map(fn server_id ->
+      try do
+        case Registry.lookup(:"Elixir.Server.Registry", server_id) do
+          [{pid, _}] ->
+            state = :sys.get_state(pid)
+            Cloud.ServerStorage.list_keys(state.db)
+
+          [] ->
+            Logger.debug("[AntiEntropy] Server #{server_id} not found in registry")
+            []
+        end
+      catch
+        _kind, _reason ->
+          Logger.debug("[AntiEntropy] Error getting list IDs from #{server_id}")
+          []
+      end
+    end)
+    |> Enum.concat()
+    |> Enum.uniq()
   end
 
   defp get_local_list_ids(node_id) do
@@ -174,13 +199,20 @@ defmodule Cloud.Replication.AntiEntropy do
   defp merge_versions(versions) do
     versions
     |> Enum.map(fn {_node, list} -> list end)
-    |> Enum.reduce(fn list, acc -> ListCRDT.merge(acc, list) end)
+  |> Enum.reduce(fn list, acc -> List.merge(acc, list) end)
   end
 
   defp repair_replicas(replicas, list_id, merged_list) do
     Enum.each(replicas, fn replica ->
       try do
-        Server.replicate(replica, list_id, merged_list, :anti_entropy)
+        case Server.get(replica, list_id) do
+          {:ok, _list} ->
+            Server.replicate(replica, list_id, merged_list, :anti_entropy)
+          {:error, :not_found} ->
+            Server.replicate(replica, list_id, merged_list, :anti_entropy)
+          _ ->
+            Server.replicate(replica, list_id, merged_list, :anti_entropy)
+        end
       catch
         _kind, _reason -> :ok
       end

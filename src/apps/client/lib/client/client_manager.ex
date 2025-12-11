@@ -46,14 +46,9 @@ defmodule Client.Manager do
     GenServer.call(__MODULE__, {:get_list, list_id}, 5_000)
   end
 
-  @doc "Get list from servers and merge with local list."
+  @doc "Fetch list from servers and merge with local list."
   def sync_list(list_id) do
-    case get_list(list_id) do
-      {:ok, list} ->
-        push_list(list)
-      error ->
-        error
-    end
+    GenServer.call(__MODULE__, {:sync_list, list_id}, 10_000)
   end
 
 
