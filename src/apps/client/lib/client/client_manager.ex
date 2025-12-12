@@ -219,8 +219,7 @@ defmodule Client.Manager do
 
           {:error, :not_found} ->
             # Create shopping list on server
-            metadata = %{name: local_list.name_lww.value}
-            :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :create_list, [proxy, list_id, metadata])
+            :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :create_list, [proxy, list_id, local_list])
 
             {:reply, {:ok, local_list}, state}
 
@@ -409,7 +408,7 @@ defmodule Client.Manager do
         {:error, :server_unavailable}
     end
   end
-  
+
 
   defp schedule_periodic_sync do
     Process.send_after(self(), :periodic_sync, 15_000)

@@ -40,8 +40,8 @@ defmodule Cloud.Server do
     GenServer.call(via(server_id), :stats, 5_000)
   end
 
-  
-  # Server Callbacks --------------------------------------------------------------------------
+
+  # Callbacks -------------------------------------------------------------------------------
   @impl true
   def init(opts) do
     id = Keyword.fetch!(opts, :id)

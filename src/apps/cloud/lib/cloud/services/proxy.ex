@@ -1,6 +1,6 @@
 defmodule Cloud.Proxy do
   @moduledoc """
-  Proxy server que roteia requests para nós de armazenamento.
+  Proxy server that routes requests to storage nodes.
   """
 
   use GenServer
@@ -10,8 +10,7 @@ defmodule Cloud.Proxy do
 
   defstruct [:proxy_id, :stats]
 
-  # Client API
-
+  # Proxy API -------------------------------------------------------------------------------
   def start_link(opts) do
     proxy_id = Keyword.fetch!(opts, :proxy_id)
     name = Keyword.get(opts, :name, via(proxy_id))
@@ -20,12 +19,12 @@ defmodule Cloud.Proxy do
 
   defp via(proxy_id), do: {:via, Registry, {Cloud.Proxy.Registry, proxy_id}}
 
-  def create_list(proxy_id, list_id, metadata) do
-    GenServer.call(via(proxy_id), {:create_list, list_id, metadata}, 20_000)
+  def create_list(proxy_id, list_id, list) do
+    GenServer.call(via(proxy_id), {:create_list, list_id, list}, 20_000)
   end
 
-  def put(proxy_id, list_id, operation) do
-    GenServer.call(via(proxy_id), {:put, list_id, operation}, 20_000)
+  def put(proxy_id, list_id, list) do
+    GenServer.call(via(proxy_id), {:put, list_id, list}, 20_000)
   end
 
   def get(proxy_id, list_id) do
@@ -36,12 +35,12 @@ defmodule Cloud.Proxy do
     GenServer.call(via(proxy_id), :stats)
   end
 
-  # Server Callbacks
 
+  # Callbacks -------------------------------------------------------------------------------
   @impl true
   def init(opts) do
     proxy_id = Keyword.fetch!(opts, :proxy_id)
-    
+
     state = %__MODULE__{
       proxy_id: proxy_id,
       stats: %{
@@ -55,46 +54,50 @@ defmodule Cloud.Proxy do
     {:ok, state}
   end
 
+
   @impl true
-  def handle_call({:create_list, list_id, metadata}, _from, state) do
+  def handle_call({:create_list, list_id, list}, _from, state) do
     Logger.info("[Proxy #{state.proxy_id}] CREATE list #{list_id}")
-    
-    result = ReplicationManager.create_list(list_id, metadata)
-    
+
+    result = ReplicationManager.create_list(list_id, list)
+
     {:reply, result, update_stats(state, result)}
   end
 
+
   @impl true
-  def handle_call({:put, list_id, operation}, _from, state) do
+  def handle_call({:put, list_id, list}, _from, state) do
     Logger.debug("[Proxy #{state.proxy_id}] PUT list #{list_id}")
-    
-    result = ReplicationManager.put(list_id, operation)
-    
+
+    result = ReplicationManager.put(list_id, list)
+
     {:reply, result, update_stats(state, result)}
   end
+
 
   @impl true
   def handle_call({:get, list_id}, _from, state) do
     Logger.debug("[Proxy #{state.proxy_id}] GET list #{list_id}")
-    
+
     result = ReplicationManager.get(list_id)
-    
+
     {:reply, result, update_stats(state, result)}
   end
+
 
   @impl true
   def handle_call(:stats, _from, state) do
     {:reply, Map.put(state.stats, :proxy_id, state.proxy_id), state}
   end
 
-  # Private Functions
 
+  # Private Functions
   defp update_stats(state, result) do
-    new_stats = 
+    new_stats =
       state.stats
       |> Map.update!(:total, &(&1 + 1))
       |> Map.update!(status_key(result), &(&1 + 1))
-    
+
     %{state | stats: new_stats}
   end
 
