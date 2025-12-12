@@ -11,15 +11,9 @@ defmodule Client.Manager do
     :client_id,
     :cache,
     :db,
-    :sync_queue,           # %{list_id => [operations]} -> Queue to sync offline operations with servers
+    :sync_queue,           # %{list_id => list} -> Queue to sync offline operations with servers
     :auto_pull_enabled     # true/false -> Enable/disable periodic fetching from server
   ]
-
-  def push_list(list) do
-    list_id = list.id
-    proxy = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [])
-    :rpc.call(@cloud_node, Cloud.Proxy, :put, [proxy, list_id, {:full_list, list}])
-  end
 
   # Client API -------------------------------------------------------------------------------
   def start_link(opts \\ []) do
@@ -29,6 +23,10 @@ defmodule Client.Manager do
 
   def create_list(opts \\ []) do
     GenServer.call(__MODULE__, {:create_list, opts}, 10_000)
+  end
+
+  def update_list_name(list_id, new_name) do
+    GenServer.call(__MODULE__, {:update_list_name, list_id, new_name}, 10_000)
   end
 
   def add_item(list_id, item_name, opts \\ []) do
@@ -43,10 +41,6 @@ defmodule Client.Manager do
     GenServer.call(__MODULE__, {:update_item, list_id, item_id, opts}, 10_000)
   end
 
-  def update_list_name(list_id, new_name) do
-    GenServer.call(__MODULE__, {:update_list_name, list_id, new_name}, 10_000)
-  end
-
   def get_list(list_id) do
     GenServer.call(__MODULE__, {:get_list, list_id}, 5_000)
   end
@@ -55,7 +49,6 @@ defmodule Client.Manager do
   def sync_list(list_id) do
     GenServer.call(__MODULE__, {:sync_list, list_id}, 10_000)
   end
-
 
   @doc "Trigger sync of pending operations for a list to servers."
   def sync_operations(list_id) do
@@ -68,35 +61,6 @@ defmodule Client.Manager do
 
   def get_auto_pull_status do
     GenServer.call(__MODULE__, :get_auto_pull_status, 5_000)
-  end
-
-  def inspect_list(list_id) do
-    case get_list(list_id) do
-      {:ok, crdt} ->
-        IO.puts("\n=== Shopping List: #{crdt.name_lww.value} ===")
-        IO.puts("ID: #{list_id}")
-        IO.puts("Items:")
-
-        if map_size(crdt.items) == 0 do
-          IO.puts("  (empty)")
-        else
-          crdt.items
-          |> Enum.each(fn {_item_id, item} ->
-            acquired = ShopListCore.PNCounter.value(item.acquired_pn)
-            quantity = ShopListCore.PNCounter.value(item.quantity_pn)
-            qty = ShopListCore.PNCounter.value(item.quantity_pn)
-            acq = ShopListCore.PNCounter.value(item.acquired_pn)
-            status = if qty == acq, do: "✓", else: "○"
-            IO.puts("  #{status} #{item.name_lww.value} (qty: #{quantity}, acquired: #{acquired})")
-          end)
-        end
-
-        {:ok, crdt}
-
-      {:error, reason} ->
-        IO.puts("\nError: #{inspect(reason)}")
-        {:error, reason}
-    end
   end
 
 
@@ -137,7 +101,7 @@ defmodule Client.Manager do
     name = Keyword.get(opts, :name, "Shopping List")
     operation = {:create_list, %{name: name}}
 
-  new_list = List.new(list_id, name)
+    new_list = List.new(list_id, name)
     Storage.put(state.cache, state.db, list_id, new_list)
 
     Logger.info("[Client] Created list '#{list_id}' locally")
@@ -146,6 +110,25 @@ defmodule Client.Manager do
     GenServer.cast(self(), {:sync_operations, list_id})
 
     {:reply, {:ok, list_id, new_list}, new_state}
+  end
+
+
+  @impl true
+  def handle_call({:update_list_name, list_id, new_name}, _from, state) do
+    case Storage.get(state.cache, state.db, list_id) do
+      {:ok, list} ->
+        updated_list = List.update_name(list, new_name, 0)
+        Storage.put(state.cache, state.db, list_id, updated_list)
+        operation = {:update_list_name, %{new_name: new_name}}
+
+        Logger.info("[Client] Updated list name to '#{new_name}'")
+
+        new_state = enqueue_sync(state, list_id, operation)
+        {:reply, {:ok, updated_list}, new_state}
+
+      {:error, :not_found} ->
+        {:reply, {:error, :list_not_found}, state}
+    end
   end
 
 
@@ -278,25 +261,6 @@ defmodule Client.Manager do
             Logger.warning("[Client] Failed to fetch: #{inspect(error)}")
             {:reply, {:error, :list_not_found}, state}
         end
-    end
-  end
-
-
-  @impl true
-  def handle_call({:update_list_name, list_id, new_name}, _from, state) do
-    case Storage.get(state.cache, state.db, list_id) do
-      {:ok, list} ->
-        updated_list = List.update_name(list, new_name, 0)
-        Storage.put(state.cache, state.db, list_id, updated_list)
-        operation = {:update_list_name, %{new_name: new_name}}
-
-        Logger.info("[Client] Updated list name to '#{new_name}'")
-
-        new_state = enqueue_sync(state, list_id, operation)
-        {:reply, {:ok, updated_list}, new_state}
-
-      {:error, :not_found} ->
-        {:reply, {:error, :list_not_found}, state}
     end
   end
 

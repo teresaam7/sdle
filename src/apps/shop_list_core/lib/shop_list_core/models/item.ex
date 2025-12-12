@@ -14,7 +14,7 @@ defmodule ShopListCore.Item do
   ]
 
 
-  def new(name, quantity, acquired, client_id, id \\ nil) do
+  def new(id, name, quantity, acquired, client_id) do
     acquired_pn = if acquired > 0 do
       PNCounter.new() |> PNCounter.increment(client_id, acquired)
     else
@@ -22,7 +22,7 @@ defmodule ShopListCore.Item do
     end
 
     %__MODULE__{
-      id: id || UUID.uuid4(),
+      id: id,
       name_lww: LWWRegister.new(name, 0),
       quantity_pn: PNCounter.new() |> PNCounter.increment(client_id, quantity),
       acquired_pn: acquired_pn
