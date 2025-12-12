@@ -13,8 +13,7 @@ defmodule Cloud.Replication.ReplicationManager do
   @write_quorum 2
   @read_quorum 2
 
-  # Client API
-
+  # Replication API ---------------------------------------------------------------------------
   def start_link(opts \\ []) do
     name = Keyword.get(opts, :name, __MODULE__)
     GenServer.start_link(__MODULE__, opts, name: name)
@@ -36,23 +35,24 @@ defmodule Cloud.Replication.ReplicationManager do
     GenServer.call(server, :config)
   end
 
-  # Server Callbacks
 
+  # Callbacks -------------------------------------------------------------------------------
   @impl true
   def init(_opts) do
     Logger.info("ReplicationManager started (N=#{@replication_factor}, W=#{@write_quorum}, R=#{@read_quorum})")
     {:ok, %{}}
   end
 
+
   @impl true
-  def handle_call({:create_list, list_id, metadata}, _from, state) do
+  def handle_call({:create_list, list_id, list}, _from, state) do
     target_nodes = HashRingManager.get_preference_list(list_id, @replication_factor)
     Logger.info("Creating list #{list_id} on nodes: #{inspect(target_nodes)}")
 
     results = Enum.map(target_nodes, fn node ->
       Task.async(fn ->
         try do
-          case Cloud.Server.create_list(node, list_id, metadata) do
+          case Cloud.Server.create_list(node, list_id, list) do
             {:ok, list} -> {node, :ok, list}
             {:error, reason} -> {node, :error, reason}
           end
@@ -72,6 +72,7 @@ defmodule Cloud.Replication.ReplicationManager do
 
     Logger.info("Create result: #{length(successful)} successful, #{length(failed)} failed")
 
+
     if length(successful) >= @write_quorum do
       failed_nodes = Enum.map(failed, fn {node, :error, _} -> node end)
       if length(failed_nodes) > 0 do
@@ -87,16 +88,17 @@ defmodule Cloud.Replication.ReplicationManager do
     end
   end
 
+
   @impl true
-  def handle_call({:put, list_id, operation}, _from, state) do
+  def handle_call({:put, list_id, list}, _from, state) do
     target_nodes = HashRingManager.get_preference_list(list_id, @replication_factor)
 
-    case Quorum.write(target_nodes, list_id, operation, write_quorum: @write_quorum) do
+    case Quorum.write(target_nodes, list_id, list, write_quorum: @write_quorum) do
       {:ok, successful_nodes, failed_nodes} ->
         if length(failed_nodes) > 0 do
           Logger.info("Storing hints for failed nodes: #{inspect(failed_nodes)}")
           Enum.each(failed_nodes, fn node ->
-            HintedHandoff.store_hint(node, list_id, operation)
+            HintedHandoff.store_hint(node, list_id, list)
           end)
         end
         {:reply, {:ok, successful_nodes}, state}
@@ -105,6 +107,7 @@ defmodule Cloud.Replication.ReplicationManager do
         {:reply, {:error, reason}, state}
     end
   end
+
 
   @impl true
   def handle_call({:get, list_id}, _from, state) do
@@ -120,6 +123,7 @@ defmodule Cloud.Replication.ReplicationManager do
     end
   end
 
+
   @impl true
   def handle_call(:config, _from, state) do
     config = %{
@@ -130,8 +134,8 @@ defmodule Cloud.Replication.ReplicationManager do
     {:reply, config, state}
   end
 
-  # Private Functions
 
+  # Private Functions
   defp read_repair(nodes, list_id, canonical_value) do
     Logger.debug("Performing read repair for #{list_id}")
 
@@ -155,5 +159,4 @@ defmodule Cloud.Replication.ReplicationManager do
   defp needs_repair?(node_value, canonical_value) do
     node_value.name_lww.timestamp != canonical_value.name_lww.timestamp
   end
-
 end
