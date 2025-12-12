@@ -11,12 +11,13 @@ defmodule Cloud.Replication.HintedHandoff do
 
   defstruct hints: %{}
 
+  # Hinted Handoff API -----------------------------------------------------------
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   end
 
-  def store_hint(node, list_id, operation) do
-    GenServer.cast(__MODULE__, {:store_hint, node, list_id, operation})
+  def store_hint(node, list_id, list) do
+    GenServer.cast(__MODULE__, {:store_hint, node, list_id, list})
   end
 
   def node_recovered(node) do
@@ -27,6 +28,8 @@ defmodule Cloud.Replication.HintedHandoff do
     GenServer.call(__MODULE__, :stats)
   end
 
+
+  # Callbacks -------------------------------------------------------------------------------
   @impl true
   def init(_opts) do
     schedule_retry()
@@ -35,9 +38,9 @@ defmodule Cloud.Replication.HintedHandoff do
   end
 
   @impl true
-  def handle_cast({:store_hint, node, list_id, operation}, state) do
+  def handle_cast({:store_hint, node, list_id, list}, state) do
     if map_size(state.hints) < @max_hints do
-      hint = %{list_id: list_id, operation: operation, timestamp: now()}
+      hint = %{list_id: list_id, list: list, timestamp: now()}
       hints = Map.update(state.hints, node, [hint], &[hint | &1])
       Logger.debug("Stored hint for node #{node}, list #{list_id}")
       {:noreply, %{state | hints: hints}}
@@ -55,10 +58,10 @@ defmodule Cloud.Replication.HintedHandoff do
 
       hints ->
         Logger.info("Delivering #{length(hints)} hints to #{node}")
-        
+
         Enum.each(hints, fn hint ->
           try do
-            Cloud.Server.put(node, hint.list_id, hint.operation)
+            Cloud.Server.put(node, hint.list_id, hint.list)
           catch
             _, _ -> :ok
           end
@@ -84,7 +87,7 @@ defmodule Cloud.Replication.HintedHandoff do
         remaining =
           Enum.reject(hints, fn hint ->
             try do
-              case Cloud.Server.put(node, hint.list_id, hint.operation) do
+              case Cloud.Server.put(node, hint.list_id, hint.list) do
                 {:ok, _, _} -> true
                 _ -> false
               end
@@ -100,6 +103,7 @@ defmodule Cloud.Replication.HintedHandoff do
     {:noreply, %{state | hints: new_hints}}
   end
 
+  
   defp schedule_retry do
     Process.send_after(self(), :retry_hints, @retry_interval)
   end
