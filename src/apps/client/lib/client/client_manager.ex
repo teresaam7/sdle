@@ -11,7 +11,7 @@ defmodule Client.Manager do
     :client_id,
     :cache,
     :db,
-    :sync_queue,           # MapSet of ids of updated lists -> to sync offline list updates with servers
+    :list_sync,           # MapSet of ids of updated lists -> to sync offline list updates with servers
     :auto_pull_enabled     # true/false -> Enable/disable periodic fetching from server
   ]
 
@@ -80,7 +80,7 @@ defmodule Client.Manager do
       client_id: client_id,
       cache: cache,
       db: db,
-      sync_queue: MapSet.new(),
+      list_sync: MapSet.new(),
       auto_pull_enabled: true
     }
 
@@ -213,8 +213,7 @@ defmodule Client.Manager do
             Storage.put(state.cache, state.db, list_id, new_list)
 
             # Push merged back to server
-            :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :put, [proxy, list_id, {:merge, new_list}])
-            #:rpc.call(@cloud_node, Cloud.Proxy, :put, [proxy, list_id, {:merge, new_list}])
+            :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :put, [proxy, list_id, new_list])
 
             Logger.info("[Client] Synced list #{list_id}")
             {:reply, {:ok, new_list}, state}
@@ -222,7 +221,6 @@ defmodule Client.Manager do
           {:error, :not_found} ->
             # Create shopping list on server
             :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :create_list, [proxy, list_id, local_list])
-            #:rpc.call(@cloud_node, Cloud.Proxy, :create_list, [proxy, list_id, local_list])
 
             {:reply, {:ok, local_list}, state}
 
@@ -264,7 +262,7 @@ defmodule Client.Manager do
 
   @impl true
   def handle_cast({:sync_list_to_server, list_id}, state) do
-    if MapSet.member?(state.sync_queue, list_id) do
+    if MapSet.member?(state.list_sync, list_id) do
       Logger.debug("[Client] Syncing list #{list_id} to server")
       new_state = try_sync_list(state, list_id)
       {:noreply, new_state}
@@ -276,10 +274,10 @@ defmodule Client.Manager do
 
   @impl true
   def handle_info(:periodic_sync, state) do
-    if MapSet.size(state.sync_queue) > 0 do
-      Logger.debug("[Client] Auto-sync: #{MapSet.size(state.sync_queue)} lists pending")
+    if MapSet.size(state.list_sync) > 0 do
+      Logger.debug("[Client] Auto-sync: #{MapSet.size(state.list_sync)} lists pending")
 
-      Enum.each(state.sync_queue, fn list_id ->
+      Enum.each(state.list_sync, fn list_id ->
         GenServer.cast(self(), {:sync_list_to_server, list_id})
       end)
     end
@@ -323,7 +321,7 @@ defmodule Client.Manager do
 
   # Auxiliar functions ---------------------------------------------------------------------
   defp enqueue_sync(state, list_id) do
-    %{state | sync_queue: MapSet.put(state.sync_queue, list_id)}
+    %{state | list_sync: MapSet.put(state.list_sync, list_id)}
   end
 
 
@@ -333,7 +331,7 @@ defmodule Client.Manager do
         case send_list_with_retry(list_id, local_list) do
           :ok ->
             Logger.info("[Client] Successfully synced list #{list_id} to server")
-            %{state | sync_queue: MapSet.delete(state.sync_queue, list_id)}
+            %{state | list_sync: MapSet.delete(state.list_sync, list_id)}
 
           {:error, reason} ->
             Logger.warning("[Client] Failed to sync list #{list_id}: #{inspect(reason)}")
@@ -342,7 +340,7 @@ defmodule Client.Manager do
 
       {:error, :not_found} ->
         Logger.warning("[Client] List #{list_id} not found locally, removing from sync queue")
-        %{state | sync_queue: MapSet.delete(state.sync_queue, list_id)}
+        %{state | list_sync: MapSet.delete(state.list_sync, list_id)}
     end
   end
 
@@ -369,12 +367,11 @@ defmodule Client.Manager do
 
 
   defp send_list_to_server(proxy, list_id, local_list) do
-    Logger.debug("CHEGOU AQUII")
     try do
       case :rpc.call(@cloud_node, Cloud.Proxy, :get, [proxy, list_id]) do
         {:ok, server_list} ->
-          merged = List.merge(local_list, server_list)
-          case :rpc.call(@cloud_node, Cloud.Proxy, :put, [proxy, list_id, {:merge, merged}]) do
+          new_list = List.merge(local_list, server_list)
+          case :rpc.call(@cloud_node, Cloud.Proxy, :put, [proxy, list_id, new_list]) do
             {:ok, _} ->
               Logger.debug("[Client] List #{list_id} updated on server")
               :ok
@@ -383,21 +380,11 @@ defmodule Client.Manager do
           end
 
         {:error, :not_found} ->
-          Logger.debug("CHEGOU AQUII 2")
-          case :rpc.call(@cloud_node, Cloud.Proxy, :create_list, [proxy, list_id, local_list]) do
-            {:ok, _, _} ->
-              Logger.debug("[Client] List #{list_id} created on server")
-              send_list_to_server(proxy, list_id, local_list)
+          create_list_on_server(proxy, list_id, local_list)
 
-            {:error, :already_exists} -> send_list_to_server(proxy, list_id, local_list)
-
-            {:badrpc, reason} ->
-              Logger.warning("[Client] Proxy #{proxy} unavailable: #{inspect(reason)}")
-              {:error, :proxy_unavailable}
-
-            {:error, reason} ->
-              {:error, reason}
-          end
+        {:error, {:quorum_not_reached, _, _}} ->
+          Logger.debug("CHEGOU AQUII 2 - Quorum failed, creating list")
+          create_list_on_server(proxy, list_id, local_list)
 
         {:badrpc, reason} ->
           Logger.warning("[Client] Proxy #{proxy} unavailable: #{inspect(reason)}")
@@ -414,6 +401,7 @@ defmodule Client.Manager do
   end
 
 
+  # Private functions
   defp schedule_periodic_sync do
     Process.send_after(self(), :periodic_sync, 15_000)
   end
@@ -422,4 +410,21 @@ defmodule Client.Manager do
     Process.send_after(self(), :periodic_pull, 30_000)
   end
 
+  defp create_list_on_server(proxy, list_id, local_list) do
+    case :rpc.call(@cloud_node, Cloud.Proxy, :create_list, [proxy, list_id, local_list]) do
+      {:ok, _list, _successful_nodes} ->
+        Logger.debug("[Client] List #{list_id} created on server")
+        :ok
+
+      {:error, :already_exists} ->
+        send_list_to_server(proxy, list_id, local_list)
+
+      {:badrpc, reason} ->
+        Logger.warning("[Client] Proxy #{proxy} unavailable: #{inspect(reason)}")
+        {:error, :proxy_unavailable}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
 end

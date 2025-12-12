@@ -155,7 +155,6 @@ defmodule Cloud.Replication.ReplicationManager do
     end)
   end
 
-
   defp needs_repair?(node_value, canonical_value) do
     node_value.name_lww.timestamp != canonical_value.name_lww.timestamp
   end
