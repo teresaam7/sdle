@@ -19,12 +19,12 @@ defmodule Cloud.Replication.ReplicationManager do
     GenServer.start_link(__MODULE__, opts, name: name)
   end
 
-  def create_list(server \\ __MODULE__, list_id, metadata) do
-    GenServer.call(server, {:create_list, list_id, metadata}, 15_000)
+  def create_list(server \\ __MODULE__, list_id, list) do
+    GenServer.call(server, {:create_list, list_id, list}, 15_000)
   end
 
-  def put(server \\ __MODULE__, list_id, operation) do
-    GenServer.call(server, {:put, list_id, operation}, 15_000)
+  def put(server \\ __MODULE__, list_id, list) do
+    GenServer.call(server, {:put, list_id, list}, 15_000)
   end
 
   def get(server \\ __MODULE__, list_id) do

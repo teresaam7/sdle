@@ -25,7 +25,7 @@ defmodule ShopListCore.LWWRegister do
     cond do
       reg1.timestamp > reg2.timestamp -> reg1
       reg1.timestamp < reg2.timestamp -> reg2
-      reg1.peer_id > reg2.peer_id -> reg1       # But same timestamp -> use client_id
+      reg1.client_id > reg2.client_id -> reg1       # But same timestamp -> use client_id
       true -> reg2
     end
   end

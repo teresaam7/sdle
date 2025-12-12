@@ -27,18 +27,18 @@ defmodule ShopListCore.List do
   end
 
 
-  def update_name(list, new_name) do
+  def update_name(list, new_name, client_id) do
     last_timestamp = list.name_lww.timestamp
 
     %{list |
-      name_lww: LWWRegister.new(new_name, last_timestamp + 1, peer_id)
+      name_lww: LWWRegister.new(new_name, last_timestamp + 1, client_id)
     }
   end
 
 
   def add_item(list, item_data) do
     item = Item.new(
-      item_data.id
+      item_data.id,
       item_data.name,
       item_data.quantity,
       item_data.acquired,

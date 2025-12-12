@@ -100,11 +100,12 @@ defmodule Client.Manager do
     list_id = UUID.uuid4()
     name = Keyword.get(opts, :name, "Shopping List")
 
-    new_list = List.new(list_id, name)
+    new_list = List.new(list_id, name, state.client_id)
     Storage.put(state.cache, state.db, list_id, new_list)
     Logger.info("[Client] Created list '#{list_id}' locally")
 
     new_state = enqueue_sync(state, list_id)
+    GenServer.cast(self(), {:sync_list_to_server, list_id})
     {:reply, {:ok, list_id, new_list}, new_state}
   end
 
@@ -208,18 +209,20 @@ defmodule Client.Manager do
         case :rpc.call(@cloud_node, Cloud.Proxy, :get, [proxy, list_id]) do
           {:ok, server_list} ->
             # CRDT merge
-            merged = List.merge(local_list, server_list)
-            Storage.put(state.cache, state.db, list_id, merged)
+            new_list = List.merge(local_list, server_list)
+            Storage.put(state.cache, state.db, list_id, new_list)
 
             # Push merged back to server
-            :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :put, [proxy, list_id, {:merge, merged}])
+            :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :put, [proxy, list_id, {:merge, new_list}])
+            #:rpc.call(@cloud_node, Cloud.Proxy, :put, [proxy, list_id, {:merge, new_list}])
 
             Logger.info("[Client] Synced list #{list_id}")
-            {:reply, {:ok, merged}, state}
+            {:reply, {:ok, new_list}, state}
 
           {:error, :not_found} ->
             # Create shopping list on server
             :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :create_list, [proxy, list_id, local_list])
+            #:rpc.call(@cloud_node, Cloud.Proxy, :create_list, [proxy, list_id, local_list])
 
             {:reply, {:ok, local_list}, state}
 
@@ -366,6 +369,7 @@ defmodule Client.Manager do
 
 
   defp send_list_to_server(proxy, list_id, local_list) do
+    Logger.debug("CHEGOU AQUII")
     try do
       case :rpc.call(@cloud_node, Cloud.Proxy, :get, [proxy, list_id]) do
         {:ok, server_list} ->
@@ -379,15 +383,15 @@ defmodule Client.Manager do
           end
 
         {:error, :not_found} ->
-          metadata = %{name: local_list.name_lww.value}
-          case :rpc.call(@cloud_node, Cloud.Proxy, :create_list, [proxy, list_id, metadata]) do
+          Logger.debug("CHEGOU AQUII 2")
+          case :rpc.call(@cloud_node, Cloud.Proxy, :create_list, [proxy, list_id, local_list]) do
             {:ok, _, _} ->
               Logger.debug("[Client] List #{list_id} created on server")
               send_list_to_server(proxy, list_id, local_list)
 
             {:error, :already_exists} -> send_list_to_server(proxy, list_id, local_list)
 
-            {:badrpc, _} ->
+            {:badrpc, reason} ->
               Logger.warning("[Client] Proxy #{proxy} unavailable: #{inspect(reason)}")
               {:error, :proxy_unavailable}
 

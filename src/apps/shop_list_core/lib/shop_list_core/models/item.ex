@@ -23,7 +23,7 @@ defmodule ShopListCore.Item do
 
     %__MODULE__{
       id: id,
-      name_lww: LWWRegister.new(name, 0),
+      name_lww: LWWRegister.new(name, 0, client_id),
       quantity_pn: PNCounter.new() |> PNCounter.increment(client_id, quantity),
       acquired_pn: acquired_pn
     }
@@ -45,7 +45,7 @@ defmodule ShopListCore.Item do
   defp update_name(item, updates) do
     if Map.has_key?(updates, :item_name) do
       %{item |
-        name_lww: LWWRegister.new(updates.item_name, item.name_lww.timestamp + 1)
+        name_lww: LWWRegister.new(updates.item_name, item.name_lww.timestamp + 1, updates.client_id)
       }
     else
       item
