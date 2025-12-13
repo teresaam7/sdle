@@ -9,7 +9,7 @@ defmodule Cloud.Application do
   @impl true
   def start(_type, _args) do
     children = [
-      # Registry para servidores
+      # Registry for Servers
       {Registry, keys: :unique, name: Server.Registry},
       {Registry, keys: :unique, name: Cloud.Registry},
 
@@ -30,14 +30,14 @@ defmodule Cloud.Application do
       Supervisor.child_spec({Cloud.Server, [id: :server4, port: 5004]}, id: :server4),
       Supervisor.child_spec({Cloud.Server, [id: :server5, port: 5005]}, id: :server5),
 
-      # gossip
+      # Gossip
       Supervisor.child_spec({Cloud.GossipManager, [node_id: :server1]}, id: :gossip_server1),
       Supervisor.child_spec({Cloud.GossipManager, [node_id: :server2]}, id: :gossip_server2),
       Supervisor.child_spec({Cloud.GossipManager, [node_id: :server3]}, id: :gossip_server3),
       Supervisor.child_spec({Cloud.GossipManager, [node_id: :server4]}, id: :gossip_server4),
       Supervisor.child_spec({Cloud.GossipManager, [node_id: :server5]}, id: :gossip_server5),
 
-      #Anti- entropy
+      #Anti-Entropy
       Supervisor.child_spec({Cloud.Replication.AntiEntropy, [node_id: :server1]}, id: :ae_server1),
       Supervisor.child_spec({Cloud.Replication.AntiEntropy, [node_id: :server2]}, id: :ae_server2),
       Supervisor.child_spec({Cloud.Replication.AntiEntropy, [node_id: :server3]}, id: :ae_server3),

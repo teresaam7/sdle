@@ -207,7 +207,7 @@ defmodule Demo.ClientOps do
 
         item_id = IO.gets("\nEnter item ID to update: ") |> String.trim()
 
-        # Validar se item_id existe
+        # Validate if item_id exists
         cond do
           !Map.has_key?(list.items, item_id) ->
             IO.puts("✗ Item '#{item_id}' not found")

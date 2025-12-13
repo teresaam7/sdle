@@ -241,7 +241,7 @@ defmodule Client.Manager do
         end
 
       {:error, :not_found} ->
-        # Não tem localmente? Tentar buscar do servidor
+        # If it doesn't exist locally fetch from server
         Logger.info("[Client] List not found locally, fetching from server")
 
         proxy = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [])
@@ -300,7 +300,7 @@ defmodule Client.Manager do
   @impl true
   def handle_info(:periodic_pull, state) do
     if state.auto_pull_enabled do
-      # Buscar todas as listas locais do servidor
+      # Fetch all local lists from server
       all_list_ids = Storage.list_keys(state.db)
 
       if length(all_list_ids) > 0 do

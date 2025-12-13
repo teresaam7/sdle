@@ -2,7 +2,7 @@ defmodule Cloud.Replication.AntiEntropy do
   @moduledoc """
   Background anti-entropy process that periodically synchronizes replicas.
   Compares data across nodes and repairs inconsistencies using CRDT merge.
-  Every 5 mins.
+  Every 1 mins.
   """
 
   use GenServer
@@ -13,7 +13,6 @@ defmodule Cloud.Replication.AntiEntropy do
   alias ShopListCore.Storage
 
   @sync_interval :timer.minutes(1)
-  #@batch_size 100
 
   defstruct [
     :node_id,
@@ -21,6 +20,8 @@ defmodule Cloud.Replication.AntiEntropy do
     :stats
   ]
 
+
+  # Anti-Entropy API -----------------------------------------------------------
 
   def start_link(opts) do
     node_id = Keyword.fetch!(opts, :node_id)
@@ -37,6 +38,7 @@ defmodule Cloud.Replication.AntiEntropy do
     GenServer.cast(via(node_id), :trigger_sync)
   end
 
+# Callbacks -------------------------------------------------------------------------------
 
   @impl true
   def init(opts) do

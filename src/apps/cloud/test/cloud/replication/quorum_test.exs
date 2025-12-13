@@ -6,7 +6,6 @@ defmodule Cloud.Replication.QuorumTest do
   alias Cloud.Server
   alias ShopListCore.List
 
-  # Helper functions
   defp create_test_list(list_id, name) do
     List.new(list_id, name, "test_client")
   end
@@ -21,7 +20,7 @@ defmodule Cloud.Replication.QuorumTest do
     }
   end
 
-  
+
   describe "config/0" do
     test "returns default quorum configuration" do
       config = Quorum.config()

@@ -12,6 +12,7 @@ defmodule Cloud.Replication.HintedHandoff do
   defstruct hints: %{}
 
   # Hinted Handoff API -----------------------------------------------------------
+
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   end
@@ -30,6 +31,7 @@ defmodule Cloud.Replication.HintedHandoff do
 
 
   # Callbacks -------------------------------------------------------------------------------
+  
   @impl true
   def init(_opts) do
     schedule_retry()
@@ -103,7 +105,7 @@ defmodule Cloud.Replication.HintedHandoff do
     {:noreply, %{state | hints: new_hints}}
   end
 
-  
+
   defp schedule_retry do
     Process.send_after(self(), :retry_hints, @retry_interval)
   end

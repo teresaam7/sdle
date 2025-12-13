@@ -10,7 +10,7 @@ defmodule Demo.Helpers do
   def display_list_pretty(client_name, list_id) do
     case ClientManager.get_list(list_id) do
       {:ok, list} ->
-        width = 53  # largura interna
+        width = 53  
         IO.puts("\n┌" <> String.duplicate("─", width) <> "┐")
         IO.puts("│ " <> String.pad_trailing("List: #{list.name_lww.value}", width - 2) <> " │")
         IO.puts("│ " <> String.pad_trailing("Client: #{client_name}", width - 2) <> " │")
@@ -28,7 +28,6 @@ defmodule Demo.Helpers do
             checked = qty == acq
             status = if checked, do: "✓", else: "○"
 
-            # Monta o conteúdo da linha
             line =
               "#{status} #{String.pad_trailing(item.name_lww.value, 30)}" <>
               " qty: #{String.pad_leading("#{qty}", 3)}" <>

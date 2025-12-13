@@ -14,6 +14,7 @@ defmodule Cloud.Replication.ReplicationManager do
   @read_quorum 2
 
   # Replication API ---------------------------------------------------------------------------
+
   def start_link(opts \\ []) do
     name = Keyword.get(opts, :name, __MODULE__)
     GenServer.start_link(__MODULE__, opts, name: name)
@@ -37,6 +38,7 @@ defmodule Cloud.Replication.ReplicationManager do
 
 
   # Callbacks -------------------------------------------------------------------------------
+
   @impl true
   def init(_opts) do
     Logger.info("ReplicationManager started (N=#{@replication_factor}, W=#{@write_quorum}, R=#{@read_quorum})")
@@ -135,7 +137,6 @@ defmodule Cloud.Replication.ReplicationManager do
   end
 
 
-  # Private Functions
   defp read_repair(nodes, list_id, canonical_value) do
     Logger.debug("Performing read repair for #{list_id}")
 

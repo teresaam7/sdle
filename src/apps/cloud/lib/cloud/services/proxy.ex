@@ -11,6 +11,7 @@ defmodule Cloud.Proxy do
   defstruct [:proxy_id, :stats]
 
   # Proxy API -------------------------------------------------------------------------------
+
   def start_link(opts) do
     proxy_id = Keyword.fetch!(opts, :proxy_id)
     name = Keyword.get(opts, :name, via(proxy_id))
@@ -37,6 +38,7 @@ defmodule Cloud.Proxy do
 
 
   # Callbacks -------------------------------------------------------------------------------
+
   @impl true
   def init(opts) do
     proxy_id = Keyword.fetch!(opts, :proxy_id)
@@ -91,7 +93,6 @@ defmodule Cloud.Proxy do
   end
 
 
-  # Private Functions
   defp update_stats(state, result) do
     new_stats =
       state.stats
