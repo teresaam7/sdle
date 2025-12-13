@@ -1,14 +1,13 @@
 defmodule ShopListCore.ORSet do
   @moduledoc """
   Observed-Remove Set CRDT for membership tracking.
-
   Elements can be added and removed, but removes only take effect
   if they've "observed" the specific add operation.
   """
 
   defstruct [
-    :elements,    # MapSet of {element, dot} tuples
-    :tombstone    # MapSet of dots that have been removed
+    :elements,
+    :tombstone
   ]
 
   @type dot :: {node_id :: atom(), counter :: non_neg_integer()}
@@ -25,30 +24,26 @@ defmodule ShopListCore.ORSet do
     }
   end
 
-
   def add(%__MODULE__{} = set, element, node_id, counter) do
     dot = {node_id, counter}
-
-    elements = set.elements
-    |> Enum.reject(fn {elem, _dot} -> elem == element end)
-    |> MapSet.new()
-
-    new_elements = MapSet.put(elements, {element, dot})
-
+    new_elements = MapSet.put(set.elements, {element, dot})
     %{set | elements: new_elements}
   end
 
-
   def remove(%__MODULE__{} = set, element) do
     dots_to_remove = set.elements
-    |> Enum.filter(fn {elem, _dot} -> elem == element end)
+    |> Enum.filter(fn {elem, dot} ->
+      elem == element && not MapSet.member?(set.tombstone, dot)
+    end)
     |> Enum.map(fn {_elem, dot} -> dot end)
     |> MapSet.new()
 
     new_tombstone = MapSet.union(set.tombstone, dots_to_remove)
 
     new_elements = set.elements
-    |> Enum.reject(fn {elem, _dot} -> elem == element end)
+    |> Enum.reject(fn {elem, dot} ->
+      elem == element && MapSet.member?(dots_to_remove, dot)
+    end)
     |> MapSet.new()
 
     %{set |
@@ -57,14 +52,12 @@ defmodule ShopListCore.ORSet do
     }
   end
 
-
   def contains?(%__MODULE__{} = set, element) do
     set.elements
     |> Enum.any?(fn {elem, dot} ->
-      elem == element and not MapSet.member?(set.tombstone, dot)
+      elem == element && not MapSet.member?(set.tombstone, dot)
     end)
   end
-
 
   def elements(%__MODULE__{} = set) do
     set.elements
@@ -72,7 +65,6 @@ defmodule ShopListCore.ORSet do
     |> Enum.map(fn {elem, _dot} -> elem end)
     |> Enum.uniq()
   end
-
 
   def merge(%__MODULE__{} = set1, %__MODULE__{} = set2) do
     merged_elements = MapSet.union(set1.elements, set2.elements)
