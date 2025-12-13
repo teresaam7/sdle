@@ -6,8 +6,8 @@ defmodule ShopListCore.PNCounter do
 
   @type client_id :: any()
   @type t :: %__MODULE__{
-    p: map(),
-    n: map(),
+    p: map(),               # map: %{client_id => count}
+    n: map(),               # map: %{client_id => count}
     floor: integer() | nil
   }
 

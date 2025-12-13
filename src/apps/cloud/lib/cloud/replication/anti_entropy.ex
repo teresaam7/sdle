@@ -131,28 +131,6 @@ defmodule Cloud.Replication.AntiEntropy do
     |> Enum.uniq()
   end
 
-  defp get_local_list_ids(node_id) do
-    try do
-      case Registry.lookup(:"Elixir.Server.Registry", node_id) do
-        [{pid, _}] ->
-          Logger.debug("[AntiEntropy] Found server #{node_id}, PID: #{inspect(pid)}")
-
-          state = :sys.get_state(pid)
-          keys = Storage.list_keys(state.db)
-          Logger.debug("[AntiEntropy] Found #{length(keys)} list IDs: #{inspect(keys)}")
-
-          keys
-
-        [] ->
-          Logger.warning("[AntiEntropy] Server #{node_id} not found in registry")
-          []
-      end
-    catch
-      kind, reason ->
-        Logger.warning("[AntiEntropy] Error getting list IDs for #{node_id}: #{inspect({kind, reason})}")
-        []
-    end
-  end
 
   defp sync_list(_node_id, list_id) do
     replicas = HashRingManager.get_preference_list(list_id, 3)
