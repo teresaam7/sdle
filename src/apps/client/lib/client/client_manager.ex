@@ -386,7 +386,9 @@ defmodule Client.Manager do
             {:ok, _} ->
               Logger.debug("[Client] List #{list_id} updated on server")
               :ok
-            {:badrpc, _} -> {:error, :proxy_unavailable}
+            {:badrpc, reason} ->
+              Logger.warning("[Client] Proxy #{proxy} unavailable: #{inspect(reason)}")
+              {:error, :proxy_unavailable}
             {:error, reason} -> {:error, reason}
           end
 
@@ -394,7 +396,7 @@ defmodule Client.Manager do
           create_list_on_server(proxy, list_id, local_list)
 
         {:error, {:quorum_not_reached, _, _}} ->
-          Logger.debug("CHEGOU AQUII 2 - Quorum failed, creating list")
+          Logger.debug("Quorum failed, creating list")
           create_list_on_server(proxy, list_id, local_list)
 
         {:badrpc, reason} ->
@@ -402,6 +404,7 @@ defmodule Client.Manager do
           {:error, :proxy_unavailable}
 
         {:error, reason} ->
+          Logger.warning("[Client] Error from proxy #{proxy}: #{inspect(reason)}")
           {:error, reason}
       end
     catch

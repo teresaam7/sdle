@@ -16,15 +16,15 @@ defmodule ShopListCore.Item do
 
   def new(id, name, quantity, acquired, client_id) do
     acquired_pn = if acquired > 0 do
-      PNCounter.new() |> PNCounter.increment(client_id, acquired)
+      PNCounter.new(floor: 0) |> PNCounter.increment(client_id, acquired)
     else
-      PNCounter.new()
+      PNCounter.new(floor: 0)
     end
 
     %__MODULE__{
       id: id,
       name_lww: LWWRegister.new(name, 0, client_id),
-      quantity_pn: PNCounter.new() |> PNCounter.increment(client_id, quantity),
+      quantity_pn: PNCounter.new(floor: 0) |> PNCounter.increment(client_id, quantity),  # FIX
       acquired_pn: acquired_pn
     }
   end
