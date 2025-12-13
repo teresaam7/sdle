@@ -14,7 +14,7 @@ defmodule ShopListCore.Item do
   ]
 
 
-  def new(id, name, quantity, acquired, client_id) do
+    def new(id, name, quantity, acquired, client_id) do
     acquired_pn = if acquired > 0 do
       PNCounter.new(floor: 0) |> PNCounter.increment(client_id, acquired)
     else
@@ -24,11 +24,10 @@ defmodule ShopListCore.Item do
     %__MODULE__{
       id: id,
       name_lww: LWWRegister.new(name, 0, client_id),
-      quantity_pn: PNCounter.new(floor: 0) |> PNCounter.increment(client_id, quantity),  # FIX
+      quantity_pn: PNCounter.new(floor: 0) |> PNCounter.increment(client_id, quantity),
       acquired_pn: acquired_pn
     }
   end
-
 
   def update(item, item_data) do
     item
@@ -41,7 +40,6 @@ defmodule ShopListCore.Item do
     PNCounter.value(item.quantity_pn) == PNCounter.value(item.acquired_pn)
   end
 
-
   defp update_name(item, updates) do
     if Map.has_key?(updates, :item_name) do
       %{item |
@@ -51,7 +49,6 @@ defmodule ShopListCore.Item do
       item
     end
   end
-
 
   defp update_quantity(item, %{client_id: _} = updates) do
     counter = item.quantity_pn
@@ -77,7 +74,6 @@ defmodule ShopListCore.Item do
     raise "client_id is required in updates"
   end
 
-
   defp update_acquired(item, %{client_id: _} = updates) do
     counter = item.acquired_pn
 
@@ -101,7 +97,4 @@ defmodule ShopListCore.Item do
   defp update_acquired(_item, _updates) do
     raise "client_id is required in updates"
   end
-
-
-
 end
