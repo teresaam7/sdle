@@ -10,6 +10,7 @@ defmodule Cloud.Replication.AntiEntropy do
 
   alias Cloud.{HashRingManager, Server}
   alias ShopListCore.List
+  alias ShopListCore.Storage
 
   @sync_interval :timer.minutes(1)
   #@batch_size 100
@@ -112,7 +113,7 @@ defmodule Cloud.Replication.AntiEntropy do
         case Registry.lookup(:"Elixir.Server.Registry", server_id) do
           [{pid, _}] ->
             state = :sys.get_state(pid)
-            Cloud.ServerStorage.list_keys(state.db)
+            Storage.list_keys(state.db)
 
           [] ->
             Logger.debug("[AntiEntropy] Server #{server_id} not found in registry")
@@ -135,7 +136,7 @@ defmodule Cloud.Replication.AntiEntropy do
           Logger.debug("[AntiEntropy] Found server #{node_id}, PID: #{inspect(pid)}")
 
           state = :sys.get_state(pid)
-          keys = Cloud.ServerStorage.list_keys(state.db)
+          keys = Storage.list_keys(state.db)
           Logger.debug("[AntiEntropy] Found #{length(keys)} list IDs: #{inspect(keys)}")
 
           keys

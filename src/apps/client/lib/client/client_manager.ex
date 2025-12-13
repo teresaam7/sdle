@@ -11,7 +11,7 @@ defmodule Client.Manager do
     :client_id,
     :cache,
     :db,
-    :list_sync,           # MapSet of ids of updated lists -> to sync offline list updates with servers
+    :list_sync,            # MapSet of ids of updated lists -> to sync offline list updates with servers
     :auto_pull_enabled     # true/false -> Enable/disable periodic fetching from server
   ]
 
@@ -61,6 +61,10 @@ defmodule Client.Manager do
 
   def get_auto_pull_status do
     GenServer.call(__MODULE__, :get_auto_pull_status, 5_000)
+  end
+
+  def show_local_lists do
+    GenServer.call(__MODULE__, :show_local_lists, 10_000)
   end
 
 
@@ -197,6 +201,13 @@ defmodule Client.Manager do
   def handle_call({:get_list, list_id}, _from, state) do
     list = Storage.get(state.cache, state.db, list_id)
     {:reply, list, state}
+  end
+
+
+  @impl true
+  def handle_call(:show_local_lists, _from, state) do
+    lists = Storage.list_ids_with_names(state.db)
+    {:reply, lists, state}
   end
 
 

@@ -48,25 +48,39 @@ defmodule Demo.ClientOps do
     end
   end
 
-  defp get_local_list(client_id) do
-    list_id = IO.gets("\nEnter list ID: ") |> String.trim()
 
-    if list_id == "" do
-      IO.puts("⚠  No list ID provided.")
-      IO.gets("\nPress Enter to continue...")
-      show_menu(client_id)
-    else
-      case ClientManager.get_list(list_id) do
-        {:ok, _} -> show_list_menu(client_id, list_id)
-        {:error, :not_found} ->
-          IO.puts("✗ List '#{list_id}' does not exist locally.")
+  defp get_local_list(client_id) do
+    case ClientManager.show_local_lists() do
+      [] ->
+        IO.puts("\nNo lists available locally.")
+        IO.gets("\nPress Enter to continue...")
+        show_menu(client_id)
+
+      lists ->
+        IO.puts("\nAvailable Lists:")
+        Enum.each(lists, fn {id, name} ->
+          IO.puts("  • #{id}: #{name}")
+        end)
+
+        list_id = IO.gets("\nEnter list ID: ") |> String.trim()
+
+        if list_id == "" do
+          IO.puts("⚠  No list ID provided.")
           IO.gets("\nPress Enter to continue...")
           show_menu(client_id)
-        error ->
-          IO.puts("✗ Error: #{inspect(error)}")
-          IO.gets("\nPress Enter to continue...")
-          show_menu(client_id)
-      end
+        else
+          case ClientManager.get_list(list_id) do
+            {:ok, _} -> show_list_menu(client_id, list_id)
+            {:error, :not_found} ->
+              IO.puts("✗ List '#{list_id}' does not exist locally.")
+              IO.gets("\nPress Enter to continue...")
+              show_menu(client_id)
+            error ->
+              IO.puts("✗ Error: #{inspect(error)}")
+              IO.gets("\nPress Enter to continue...")
+              show_menu(client_id)
+          end
+        end
     end
   end
 
