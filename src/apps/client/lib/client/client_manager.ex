@@ -63,6 +63,10 @@ defmodule Client.Manager do
     GenServer.call(__MODULE__, :get_auto_pull_status, 5_000)
   end
 
+  def show_local_lists do
+    GenServer.call(__MODULE__, :show_local_lists, 10_000)
+  end
+
 
   # Callbacks -------------------------------------------------------------------------------
   @impl true
@@ -197,6 +201,13 @@ defmodule Client.Manager do
   def handle_call({:get_list, list_id}, _from, state) do
     list = Storage.get(state.cache, state.db, list_id)
     {:reply, list, state}
+  end
+
+
+  @impl true
+  def handle_call(:show_local_lists, _from, state) do
+    lists = Storage.list_ids_with_names(state.db)
+    {:reply, lists, state}
   end
 
 

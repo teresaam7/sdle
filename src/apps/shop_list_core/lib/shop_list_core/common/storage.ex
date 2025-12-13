@@ -54,7 +54,7 @@ defmodule ShopListCore.Storage do
     |> Enum.count()
   end
 
-  
+
   @doc "Load all lists from disk into cache"
   def load_all(cache, db) do
     count =
@@ -67,6 +67,17 @@ defmodule ShopListCore.Storage do
     Logger.info("[Storage] Loaded #{count} lists from disk")
     count
   end
+
+
+  @doc "Returns all list IDs with their names"
+  def list_ids_with_names(db) do
+    CubDB.select(db)
+    |> Enum.map(fn {list_id, list} ->
+      name = ShopListCore.LWWRegister.get(list.name_lww)
+      {list_id, name}
+    end)
+  end
+
 
   @doc "Get cache statistics."
   def cache_stats(cache) do
