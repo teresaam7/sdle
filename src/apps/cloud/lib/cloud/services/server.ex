@@ -8,7 +8,7 @@ defmodule Cloud.Server do
   require Logger
 
   alias ShopListCore.List
-  alias Cloud.ServerStorage
+  alias ShopListCore.Storage
 
   defstruct [:id, :port, :cache, :db, :status]
 
@@ -77,12 +77,12 @@ defmodule Cloud.Server do
         {:reply, {:error, :leaving}, state}
 
       :active ->
-        case ServerStorage.get(state.cache, state.db, list_id) do
+        case Storage.get(state.cache, state.db, list_id) do
           {:ok, _existing} ->
             {:reply, {:error, :already_exists}, state}
 
           {:error, :not_found} ->
-            ServerStorage.put(state.cache, state.db, list_id, list)
+            Storage.put(state.cache, state.db, list_id, list)
 
             Logger.info("#{state.id}: CREATE '#{list_id}'")
             {:reply, {:ok, list}, state}
@@ -104,10 +104,10 @@ defmodule Cloud.Server do
         {:reply, {:error, :leaving}, state}
 
       :active ->
-        case ServerStorage.get(state.cache, state.db, list_id) do
+        case Storage.get(state.cache, state.db, list_id) do
           {:ok, server_list} ->
             new_list = List.merge(server_list, other_list)
-            ServerStorage.put(state.cache, state.db, list_id, new_list)
+            Storage.put(state.cache, state.db, list_id, new_list)
 
             Logger.info("#{state.id}: PUT '#{list_id}'")
             {:reply, {:ok, state.id, new_list}, state}
@@ -124,7 +124,7 @@ defmodule Cloud.Server do
 
   @impl true
   def handle_call({:get, list_id}, _from, state) do
-    result = case ServerStorage.get(state.cache, state.db, list_id) do
+    result = case Storage.get(state.cache, state.db, list_id) do
         {:ok, shopping_list} ->
           Logger.debug("#{state.id}: GET '#{list_id}' → found")
           {:ok, shopping_list}
@@ -139,7 +139,7 @@ defmodule Cloud.Server do
 
   @impl true
   def handle_call(:stats, _from, state) do
-    count = ServerStorage.count_lists(state.db)
+    count = Storage.count_lists(state.db)
 
     stats = %{
       id: state.id,
@@ -153,7 +153,7 @@ defmodule Cloud.Server do
 
   @impl true
   def handle_cast({:replicate, list_id, shopping_list, from_server}, state) do
-    ServerStorage.put(state.cache, state.db, list_id, shopping_list)
+    Storage.put(state.cache, state.db, list_id, shopping_list)
 
     source = if from_server == :anti_entropy, do: "anti-entropy", else: from_server
     Logger.info("#{state.id}: REPLICA '#{list_id}' (from #{source})")

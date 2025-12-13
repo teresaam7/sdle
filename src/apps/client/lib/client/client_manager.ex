@@ -11,7 +11,7 @@ defmodule Client.Manager do
     :client_id,
     :cache,
     :db,
-    :list_sync,           # MapSet of ids of updated lists -> to sync offline list updates with servers
+    :list_sync,            # MapSet of ids of updated lists -> to sync offline list updates with servers
     :auto_pull_enabled     # true/false -> Enable/disable periodic fetching from server
   ]
 

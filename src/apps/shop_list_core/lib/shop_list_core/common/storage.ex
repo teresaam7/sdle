@@ -6,34 +6,27 @@ defmodule ShopListCore.Storage do
 
   require Logger
 
-  @doc """
-  Fetches a list from cache or loads it from disk and caches it.
-  """
+  @doc "Fetches a value from cache or loads it from disk and caches it"
   def get(cache, db, list_id) do
     case :ets.lookup(cache, list_id) do
       [{^list_id, list}] ->
-        # Cache hit
         {:ok, list}
 
       [] ->
-        # Cache miss - try disk
         case CubDB.get(db, list_id) do
-          {:ok, list} ->
+          nil ->
+            {:error, :not_found}
+
+          list when is_map(list) ->
             # Cache for next reads
             :ets.insert(cache, {list_id, list})
             {:ok, list}
-
-          :error ->
-            {:error, :not_found}
-          nil -> {:error, :not_found}
         end
     end
   end
 
 
-  @doc """
-  Write-through: Writes the list to cache and persists it to disk.
-  """
+  @doc "Writes a value to cache and persists it to disk"
   def put(cache, db, list_id, list) do
     :ets.insert(cache, {list_id, list})
     CubDB.put(db, list_id, list)
@@ -41,9 +34,7 @@ defmodule ShopListCore.Storage do
   end
 
 
-  @doc """
-  Delete from both cache and disk.
-  """
+  @doc "Removes a value from both cache and disk"
   def delete(cache, db, list_id) do
     :ets.delete(cache, list_id)
     CubDB.delete(db, list_id)
@@ -51,18 +42,20 @@ defmodule ShopListCore.Storage do
   end
 
 
-  @doc """
-  List all list IDs stored from the disk.
-  """
+  @doc "Returns all stored keys from the database"
   def list_keys(db) do
     CubDB.select(db)
-    |> Enum.map(fn {list_id, _list} -> list_id end)
+    |> Enum.map(fn {key, _value} -> key end)
   end
 
+  @doc "Returns the count of all stored lists"
+  def count_lists(db) do
+    CubDB.select(db)
+    |> Enum.count()
+  end
 
-  @doc """
-  Load all lists from disk into cache (on startup).
-  """
+  
+  @doc "Load all lists from disk into cache"
   def load_all(cache, db) do
     count =
       CubDB.select(db)
@@ -75,10 +68,7 @@ defmodule ShopListCore.Storage do
     count
   end
 
-
-  @doc """
-  Get cache statistics.
-  """
+  @doc "Get cache statistics."
   def cache_stats(cache) do
     %{
       size: :ets.info(cache, :size),
