@@ -1,6 +1,6 @@
 defmodule Cloud.Replication.Quorum do
   @moduledoc """
-  Implementa replicação com quorum (N=3, W=2, R=2).
+  Implements replication with quorum (N=3, W=2, R=2).
   """
 
   require Logger
@@ -10,7 +10,7 @@ defmodule Cloud.Replication.Quorum do
   @read_quorum 2
   @timeout 5_000
 
-  def write(nodes, list_id, operation, opts \\ []) do
+  def write(nodes, list_id, list, opts \\ []) do
     w = Keyword.get(opts, :write_quorum, @write_quorum)
     timeout = Keyword.get(opts, :timeout, @timeout)
 
@@ -20,7 +20,7 @@ defmodule Cloud.Replication.Quorum do
       Enum.map(nodes, fn node ->
         Task.async(fn ->
           try do
-            case Cloud.Server.put(node, list_id, operation) do
+            case Cloud.Server.put(node, list_id, list) do
               {:ok, _, _} -> {node, :ok}
               {:error, _} -> {node, :error}
             end
@@ -49,6 +49,7 @@ defmodule Cloud.Replication.Quorum do
       {:error, {:quorum_not_reached, length(successful), w}}
     end
   end
+
 
   def read(nodes, list_id, opts \\ []) do
     r = Keyword.get(opts, :read_quorum, @read_quorum)
@@ -87,6 +88,7 @@ defmodule Cloud.Replication.Quorum do
     end
   end
 
+
   def config do
     %{
       replication_factor: @replication_factor,
@@ -96,11 +98,12 @@ defmodule Cloud.Replication.Quorum do
     }
   end
 
+  # Private Functions
   defp resolve_conflicts([]), do: nil
   defp resolve_conflicts([value]), do: value
   defp resolve_conflicts(values) do
     Enum.reduce(values, fn value, acc ->
-  ShopListCore.List.merge(acc, value)
+      ShopListCore.List.merge(acc, value)
     end)
   end
 end

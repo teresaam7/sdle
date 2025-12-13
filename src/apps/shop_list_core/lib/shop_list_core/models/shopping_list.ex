@@ -11,31 +11,38 @@ defmodule ShopListCore.List do
 
   defstruct [
     :id,
-    :name_lww,     # LWWRegister for name
-    :items,
+    :name_lww,     # LWWRegister for list name
+    :items,        # Map: %{item_id => item}
     :tombstone     # MapSet of deleted item_ids
   ]
 
 
-  def new(id, name) do
+  def new(id, name, client_id) do
     %__MODULE__{
       id: id,
-      name_lww: LWWRegister.new(name, 0),
+      name_lww: LWWRegister.new(name, 0, client_id),
       items: %{},
       tombstone: MapSet.new()
     }
   end
 
 
+  def update_name(list, new_name, client_id) do
+    last_timestamp = list.name_lww.timestamp
+
+    %{list |
+      name_lww: LWWRegister.new(new_name, last_timestamp + 1, client_id)
+    }
+  end
+
+
   def add_item(list, item_data) do
-    item_id = Map.get(item_data, :id)
-    acquired = Map.get(item_data, :acquired, 0)
     item = Item.new(
+      item_data.id,
       item_data.name,
       item_data.quantity,
-      acquired,
-      item_data.client_id,
-      item_id
+      item_data.acquired,
+      item_data.client_id
     )
 
     %{list |
@@ -44,11 +51,13 @@ defmodule ShopListCore.List do
     }
   end
 
+
   def remove_item(list, item_id) do
     %{list |
       tombstone: MapSet.put(list.tombstone, item_id)
     }
   end
+
 
   def update_item(list, item_id, item_data) do
     case Map.get(list.items, item_id) do
@@ -57,7 +66,7 @@ defmodule ShopListCore.List do
         list
 
       item ->
-  updated_item = Item.update(item, item_data)
+        updated_item = Item.update(item, item_data)
         new_items = Map.put(list.items, item_id, updated_item)
 
         %{list |
@@ -67,7 +76,6 @@ defmodule ShopListCore.List do
   end
 
 
-  #list = ShopListCore.List.get_items(list)
   def get_items(list) do
     list.items
     |> Map.values()
@@ -75,31 +83,13 @@ defmodule ShopListCore.List do
   end
 
 
-  #list = ShopListCore.List.update_name(list, "Weekly Groceries", 3)
-  def update_name(list, new_name, _timestamp) do
-    %{list |
-      name_lww: LWWRegister.new(new_name, 0)
-    }
-  end
-
-
-
-  #list1 = ShopListCore.List.new("Lista Fixe", 0)
-  #list1 = ShopListCore.List.add_item(list1, "Milk", 1, 2)
-  #list1 = ShopListCore.List.add_item(list1, "Banana", 2, 6)
-  #list2 = ShopListCore.List.remove_item(list1, 1, "id da banana" )
-  #list2 = ShopListCore.List.update_name(list2, "Lista Menos Fixe", 2)
-
-  #merged = ShopListCore.List.merge(list1, list2)
-  #isto testa o tumbstone lww e update name
-
   def merge(list1, list2) do
     merged_name = LWWRegister.merge(list1.name_lww, list2.name_lww)
 
-    merged_tombstone = MapSet.union(list1.tombstone, list2.tombstone)
-
     merged_items = Map.merge(list1.items, list2.items, fn _key, item1, item2 ->
       merge_items(item1, item2)end)
+
+    merged_tombstone = MapSet.union(list1.tombstone, list2.tombstone)
 
     %__MODULE__{
       id: list1.id,
@@ -109,16 +99,17 @@ defmodule ShopListCore.List do
     }
   end
 
+
   defp merge_items(item1, item2) do
     merged_name = LWWRegister.merge(item1.name_lww, item2.name_lww)
     merged_quantity = PNCounter.merge(item1.quantity_pn, item2.quantity_pn)
     merged_acquired = PNCounter.merge(item1.acquired_pn, item2.acquired_pn)
-  %Item {
+
+    %Item {
       id: item1.id,
       name_lww: merged_name,
       quantity_pn: merged_quantity,
       acquired_pn: merged_acquired
     }
   end
-
 end

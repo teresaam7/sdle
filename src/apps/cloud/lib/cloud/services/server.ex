@@ -12,8 +12,7 @@ defmodule Cloud.Server do
 
   defstruct [:id, :port, :cache, :db, :status]
 
-  # Server API
-
+  # Server API -------------------------------------------------------------------------------
   def start_link(opts) do
     id = Keyword.fetch!(opts, :id)
     GenServer.start_link(__MODULE__, opts, name: via(id))
@@ -21,12 +20,12 @@ defmodule Cloud.Server do
 
   defp via(id), do: {:via, Registry, {Server.Registry, id}}
 
-  def create_list(server_id, list_id, metadata) do
-    GenServer.call(via(server_id), {:create_list, list_id, metadata}, 10_000)
+  def create_list(server_id, list_id, list) do
+    GenServer.call(via(server_id), {:create_list, list_id, list}, 10_000)
   end
 
-  def put(server_id, list_id, operation) do
-    GenServer.call(via(server_id), {:put, list_id, operation}, 10_000)
+  def put(server_id, list_id, list) do
+    GenServer.call(via(server_id), {:put, list_id, list}, 10_000)
   end
 
   def get(server_id, list_id) do
@@ -41,8 +40,8 @@ defmodule Cloud.Server do
     GenServer.call(via(server_id), :stats, 5_000)
   end
 
-  # Server Callbacks
 
+  # Callbacks -------------------------------------------------------------------------------
   @impl true
   def init(opts) do
     id = Keyword.fetch!(opts, :id)
@@ -69,7 +68,7 @@ defmodule Cloud.Server do
 
 
   @impl true
-  def handle_call({:create_list, list_id, metadata}, _from, state) do
+  def handle_call({:create_list, list_id, list}, _from, state) do
     case state.status do
       :joining ->
         {:reply, {:error, :joining}, state}
@@ -83,11 +82,10 @@ defmodule Cloud.Server do
             {:reply, {:error, :already_exists}, state}
 
           {:error, :not_found} ->
-            new_list = List.new(list_id, metadata.name)
-            ServerStorage.put(state.cache, state.db, list_id, new_list)
+            ServerStorage.put(state.cache, state.db, list_id, list)
 
             Logger.info("#{state.id}: CREATE '#{list_id}'")
-            {:reply, {:ok, new_list}, state}
+            {:reply, {:ok, list}, state}
         end
 
       _ ->
@@ -97,7 +95,7 @@ defmodule Cloud.Server do
 
 
   @impl true
-  def handle_call({:put, list_id, operation}, _from, state) do
+  def handle_call({:put, list_id, other_list}, _from, state) do
     case state.status do
       :joining ->
         {:reply, {:error, :joining}, state}
@@ -107,11 +105,11 @@ defmodule Cloud.Server do
 
       :active ->
         case ServerStorage.get(state.cache, state.db, list_id) do
-          {:ok, list_crdt} ->
-            new_list = apply_operation(list_crdt, operation, state.id)
+          {:ok, server_list} ->
+            new_list = List.merge(server_list, other_list)
             ServerStorage.put(state.cache, state.db, list_id, new_list)
 
-            Logger.info("#{state.id}: PUT '#{list_id}' (op: #{inspect(operation)})")
+            Logger.info("#{state.id}: PUT '#{list_id}'")
             {:reply, {:ok, state.id, new_list}, state}
 
           {:error, :not_found} ->
@@ -169,33 +167,5 @@ defmodule Cloud.Server do
     CubDB.stop(state.db)
     :ets.delete(state.cache)
     :ok
-  end
-
-
-  defp apply_operation(list, operation, _replica_id) do
-    case operation do
-      {:full_list, new_list} ->
-        new_list
-      {:add_item, item_id, name, metadata} when is_binary(item_id) and is_binary(name) ->
-        item_data = %{
-          name: name,
-          client_id: nil,
-          quantity: Map.get(metadata, :quantity, 1),
-          acquired: Map.get(metadata, :acquired, 0)
-        }
-        List.add_item(list, item_data)
-      {:add_item, item_data} when is_map(item_data) ->
-        List.add_item(list, item_data)
-      {:remove_item, item_id} ->
-        List.remove_item(list, item_id)
-      {:update_item, item_id, item_data} ->
-        List.update_item(list, item_id, item_data)
-      {:update_list_name, metadata} ->
-        List.update_name(list, metadata.new_name, 0)
-      {:mark_item, item_id} ->
-        List.update_item(list, item_id, %{})
-      {:unmark_item, item_id} ->
-        List.update_item(list, item_id, %{})
-    end
   end
 end

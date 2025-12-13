@@ -6,21 +6,28 @@ defmodule ShopListCore.LWWRegister do
 
   defstruct [
     :value,
-    :timestamp
+    :timestamp,
+    :client_id
   ]
 
-  def new(value, timestamp) do
+  def new(value, timestamp, client_id) do
     %__MODULE__{
       value: value,
-      timestamp: timestamp
+      timestamp: timestamp,
+      client_id: client_id
     }
   end
 
   def get(%__MODULE__{value: value}), do: value
 
-  #higher timestamp is going to win
-  def merge(%__MODULE__{timestamp: ts1} = reg1, %__MODULE__{timestamp: ts2} = reg2) do
-    if ts1 >= ts2, do: reg1, else: reg2
+  # Higher timestamp is going to win
+  def merge(%__MODULE__{} = reg1, %__MODULE__{} = reg2) do
+    cond do
+      reg1.timestamp > reg2.timestamp -> reg1
+      reg1.timestamp < reg2.timestamp -> reg2
+      reg1.client_id > reg2.client_id -> reg1       # But same timestamp -> use client_id
+      true -> reg2
+    end
   end
 
 end
