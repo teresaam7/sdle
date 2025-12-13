@@ -98,7 +98,6 @@ defmodule Cloud.Replication.Quorum do
     }
   end
 
-  # Private Functions
   defp resolve_conflicts([]), do: nil
   defp resolve_conflicts([value]), do: value
   defp resolve_conflicts(values) do

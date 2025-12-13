@@ -13,33 +13,49 @@ defmodule ShopListCore.Storage do
         {:ok, list}
 
       [] ->
-        case CubDB.get(db, list_id) do
-          nil ->
-            {:error, :not_found}
+        load_key = {:loading, list_id}
 
-          list when is_map(list) ->
-            # Cache for next reads
-            :ets.insert(cache, {list_id, list})
-            {:ok, list}
+        case :ets.insert_new(cache, {load_key, self()}) do
+          true ->
+            result = case CubDB.get(db, list_id) do
+              nil ->
+                :ets.delete(cache, load_key)
+                {:error, :not_found}
+
+              list when is_map(list) ->
+                :ets.insert(cache, {list_id, list})
+                :ets.delete(cache, load_key)
+                {:ok, list}
+            end
+            result
+
+          false ->
+            Process.sleep(10)
+            get(cache, db, list_id)
         end
     end
   end
 
-
   @doc "Writes a value to cache and persists it to disk"
   def put(cache, db, list_id, list) do
-    :ets.insert(cache, {list_id, list})
-    CubDB.put(db, list_id, list)
-    :ok
+    case CubDB.put(db, list_id, list) do
+      :ok ->
+        :ets.insert(cache, {list_id, list})
+        :ok
+      error ->
+        Logger.error("[Storage] Disk write failed: #{inspect(error)}")
+        error
+    end
   end
-
 
   @doc "Removes a value from both cache and disk"
   def delete(cache, db, list_id) do
     :ets.delete(cache, list_id)
+    :ets.delete(cache, {:loading, list_id})
     CubDB.delete(db, list_id)
     :ok
   end
+
 
 
   @doc "Returns all stored keys from the database"

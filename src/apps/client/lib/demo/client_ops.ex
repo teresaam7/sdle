@@ -207,7 +207,7 @@ defmodule Demo.ClientOps do
 
         item_id = IO.gets("\nEnter item ID to update: ") |> String.trim()
 
-        # Validar se item_id existe
+        # Validate if item_id exists
         cond do
           !Map.has_key?(list.items, item_id) ->
             IO.puts("✗ Item '#{item_id}' not found")
@@ -221,8 +221,7 @@ defmodule Demo.ClientOps do
             IO.puts("  2. Decrement quantity")
             IO.puts("  3. Increment acquired")
             IO.puts("  4. Decrement acquired")
-            IO.puts("  5. Toggle checked status")
-            IO.puts("  6. Rename item")
+            IO.puts("  5. Rename item")
 
             choice = IO.gets("Select: ") |> String.trim()
 
@@ -247,18 +246,8 @@ defmodule Demo.ClientOps do
               {amount, _} = Integer.parse(amount_str)
               [decremented_acquired: amount, client_id: client_id]
 
-            "5" ->
-              item = Map.get(list.items, item_id)
-              qty = ShopListCore.PNCounter.value(item.quantity_pn)
-              acq = ShopListCore.PNCounter.value(item.acquired_pn)
-              is_checked = qty == acq
-              if is_checked do
-                [decremented_acquired: qty, client_id: client_id]
-              else
-                [incremented_acquired: qty - acq, client_id: client_id]
-              end
 
-            "6" ->
+            "5" ->
               new_name = IO.gets("Enter new item name: ") |> String.trim()
               [item_name: new_name, client_id: client_id]
 

@@ -13,6 +13,7 @@ defmodule Cloud.Server do
   defstruct [:id, :port, :cache, :db, :status]
 
   # Server API -------------------------------------------------------------------------------
+  
   def start_link(opts) do
     id = Keyword.fetch!(opts, :id)
     GenServer.start_link(__MODULE__, opts, name: via(id))
@@ -42,6 +43,7 @@ defmodule Cloud.Server do
 
 
   # Callbacks -------------------------------------------------------------------------------
+
   @impl true
   def init(opts) do
     id = Keyword.fetch!(opts, :id)
