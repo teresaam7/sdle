@@ -460,7 +460,7 @@ defmodule Client.Manager do
           create_list_on_server(proxy, list_id, local_list)
 
         {:error, {:quorum_not_reached, _, _}} ->
-          Logger.debug("CHEGOU AQUII 2 - Quorum failed, creating list")
+          Logger.debug("Quorum failed, creating list")
           create_list_on_server(proxy, list_id, local_list)
 
         {:error, reason} ->
