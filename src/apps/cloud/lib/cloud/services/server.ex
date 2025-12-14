@@ -47,6 +47,16 @@ defmodule Cloud.Server do
     GenServer.call(via(server_id), :stats, 5_000)
   end
 
+  @doc "Marks server as leaving (prevents new writes, allows reads)"
+  def mark_leaving(server_id) do
+    GenServer.call(via(server_id), :mark_leaving, 5_000)
+  end
+
+  @doc "Returns all lists stored on this server"
+  def get_all_lists(server_id) do
+    GenServer.call(via(server_id), :get_all_lists, 10_000)
+  end
+
 
   # Callbacks -------------------------------------------------------------------------------
 
@@ -159,6 +169,20 @@ defmodule Cloud.Server do
     }
 
     {:reply, stats, state}
+  end
+
+
+  @impl true
+  def handle_call(:mark_leaving, _from, state) do
+    Logger.info("#{state.id}: Marked as LEAVING (read-only mode)")
+    {:reply, :ok, %{state | status: :leaving}}
+  end
+
+  
+  @impl true
+  def handle_call(:get_all_lists, _from, state) do
+    lists = Storage.get_all(state.db)
+    {:reply, {:ok, lists}, state}
   end
 
 

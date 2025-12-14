@@ -95,6 +95,13 @@ defmodule ShopListCore.Storage do
   end
 
 
+  @doc "Returns all lists from storage as a list of {list_id, list} tuples"
+  def get_all(db) do
+    CubDB.select(db)
+    |> Enum.to_list()
+  end
+
+
   @doc "Get cache statistics."
   def cache_stats(cache) do
     %{
