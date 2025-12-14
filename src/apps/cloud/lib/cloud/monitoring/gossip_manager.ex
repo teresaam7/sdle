@@ -18,22 +18,26 @@ defmodule Cloud.GossipManager do
     :failure_timeout
   ]
 
+  # Gossip API -----------------------------------------------------------
+
+  @doc "Starts the GossipManager GenServer"
   def start_link(opts) do
     node_id = Keyword.fetch!(opts, :node_id)
     GenServer.start_link(__MODULE__, opts, name: via(node_id))
   end
 
-  defp via(node_id), do: {:via, Registry, {Cloud.Registry, {:gossip_manager, node_id}}}
-
-
-  # Cloud.GossipManager.get_members(:server1)
+  @doc "Returns current membership list"
   def get_members(node_id) do
     GenServer.call(via(node_id), :get_members)
   end
 
+  @doc "Returns the full membership CRDT state"
   def get_membership_state(node_id) do
     GenServer.call(via(node_id), :get_membership_state)
   end
+
+
+# Callbacks -------------------------------------------------------------------------------
 
   @impl true
   def init(opts) do
@@ -163,6 +167,8 @@ defmodule Cloud.GossipManager do
     schedule_failure_check(state.failure_timeout)
     {:noreply, state}
   end
+
+  defp via(node_id), do: {:via, Registry, {Cloud.Registry, {:gossip_manager, node_id}}}
 
   defp add_member_and_notify(state, new_node) do
     new_membership = Membership.add_member(

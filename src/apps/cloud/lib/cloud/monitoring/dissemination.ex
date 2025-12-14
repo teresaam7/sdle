@@ -6,6 +6,7 @@ defmodule Cloud.Dissemination do
 
   require Logger
 
+  @doc "Selects random peers and sends membership state"
   def gossip_to_random_peers(node_id, membership, fanout \\ 2) do
     members = Cloud.Membership.members(membership)
 
