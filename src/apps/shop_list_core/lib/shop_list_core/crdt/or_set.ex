@@ -17,6 +17,7 @@ defmodule ShopListCore.ORSet do
     tombstone: MapSet.t(dot)
   }
 
+  @doc "Creates a new empty ORSet"
   def new do
     %__MODULE__{
       elements: MapSet.new(),
@@ -24,12 +25,14 @@ defmodule ShopListCore.ORSet do
     }
   end
 
+  @doc "Adds an element with a unique dot (node_id, counter)"
   def add(%__MODULE__{} = set, element, node_id, counter) do
     dot = {node_id, counter}
     new_elements = MapSet.put(set.elements, {element, dot})
     %{set | elements: new_elements}
   end
 
+  @doc "Removes an element by tombstoning all its dots"
   def remove(%__MODULE__{} = set, element) do
     dots_to_remove = set.elements
     |> Enum.filter(fn {elem, dot} ->
@@ -52,6 +55,7 @@ defmodule ShopListCore.ORSet do
     }
   end
 
+  @doc "Checks if an element exists and is not tombstoned"
   def contains?(%__MODULE__{} = set, element) do
     set.elements
     |> Enum.any?(fn {elem, dot} ->
@@ -59,6 +63,7 @@ defmodule ShopListCore.ORSet do
     end)
   end
 
+  @doc "Returns all non-tombstoned elements"
   def elements(%__MODULE__{} = set) do
     set.elements
     |> Enum.reject(fn {_elem, dot} -> MapSet.member?(set.tombstone, dot) end)
@@ -66,6 +71,7 @@ defmodule ShopListCore.ORSet do
     |> Enum.uniq()
   end
 
+  @doc "Merges two ORSets by unioning elements and tombstones"
   def merge(%__MODULE__{} = set1, %__MODULE__{} = set2) do
     merged_elements = MapSet.union(set1.elements, set2.elements)
     merged_tombstone = MapSet.union(set1.tombstone, set2.tombstone)
@@ -76,6 +82,7 @@ defmodule ShopListCore.ORSet do
     }
   end
 
+  @doc "Returns the count of non-tombstoned elements"
   def size(%__MODULE__{} = set) do
     set |> elements() |> length()
   end
