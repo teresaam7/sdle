@@ -42,13 +42,11 @@ defmodule Cloud.Replication.QuorumTest do
     test "writes with quorum W=2", %{list_id: list_id} do
       nodes = [:server1, :server2, :server3]
 
-      # Create list first on all nodes
       test_list = create_test_list(list_id, "Test")
       Enum.each(nodes, fn node ->
         Server.create_list(node, list_id, test_list)
       end)
 
-      # Get current list and add item
       {:ok, current_list} = Server.get(:server1, list_id)
       updated_list = List.add_item(current_list, create_item_data("Test Item", 1, 0, "test"))
 
@@ -69,12 +67,10 @@ defmodule Cloud.Replication.QuorumTest do
       # 2 real nodes, 1 fake
       nodes = [:server1, :server2, :fake_node]
 
-      # Create list on real nodes
       test_list = create_test_list(list_id, "Test")
       Server.create_list(:server1, list_id, test_list)
       Server.create_list(:server2, list_id, test_list)
 
-      # Get current list and add item
       {:ok, current_list} = Server.get(:server1, list_id)
       updated_list = List.add_item(current_list, create_item_data("Test Item", 1, 0, "test"))
 
@@ -111,7 +107,6 @@ defmodule Cloud.Replication.QuorumTest do
       Server.create_list(:server2, list_id, test_list)
       Server.create_list(:server3, list_id, test_list)
 
-      # Adds different items on each node
       {:ok, list1} = Server.get(:server1, list_id)
       {:ok, list2} = Server.get(:server2, list_id)
       {:ok, list3} = Server.get(:server3, list_id)

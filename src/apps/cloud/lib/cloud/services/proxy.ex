@@ -12,6 +12,7 @@ defmodule Cloud.Proxy do
 
   # Proxy API -------------------------------------------------------------------------------
 
+  @doc "Starts a Proxy GenServer"
   def start_link(opts) do
     proxy_id = Keyword.fetch!(opts, :proxy_id)
     name = Keyword.get(opts, :name, via(proxy_id))
@@ -20,18 +21,22 @@ defmodule Cloud.Proxy do
 
   defp via(proxy_id), do: {:via, Registry, {Cloud.Proxy.Registry, proxy_id}}
 
+  @doc "Routes create request through ReplicationManager"
   def create_list(proxy_id, list_id, list) do
     GenServer.call(via(proxy_id), {:create_list, list_id, list}, 20_000)
   end
 
+  @doc "Routes put request through ReplicationManager"
   def put(proxy_id, list_id, list) do
     GenServer.call(via(proxy_id), {:put, list_id, list}, 20_000)
   end
 
+  @doc "Routes get request through ReplicationManager"
   def get(proxy_id, list_id) do
     GenServer.call(via(proxy_id), {:get, list_id}, 15_000)
   end
 
+  @doc "Returns proxy statistics"
   def stats(proxy_id) do
     GenServer.call(via(proxy_id), :stats)
   end

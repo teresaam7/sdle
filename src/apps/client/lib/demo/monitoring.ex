@@ -7,6 +7,7 @@ defmodule Demo.Monitoring do
 
   @cloud_node :"cloud@127.0.0.1"
 
+  @doc "Returns list of servers currently in the hash ring"
   def get_current_servers do
     case :rpc.call(@cloud_node, Cloud.HashRingManager, :get_servers, []) do
       servers when is_list(servers) -> servers
@@ -14,6 +15,7 @@ defmodule Demo.Monitoring do
     end
   end
 
+  @doc "Main monitoring menu with system status options"
   def menu do
     Menus.display_monitoring_menu()
 

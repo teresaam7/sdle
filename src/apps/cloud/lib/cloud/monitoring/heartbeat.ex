@@ -5,6 +5,7 @@ defmodule Cloud.Heartbeat do
 
   require Logger
 
+  @doc "Sends heartbeat messages to all target nodes"
   def send_heartbeat(node_id, target_nodes) when is_list(target_nodes) do
     Enum.each(target_nodes, fn target ->
       if target != node_id do

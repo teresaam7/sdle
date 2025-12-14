@@ -13,7 +13,8 @@ defmodule Cloud.Server do
   defstruct [:id, :port, :cache, :db, :status]
 
   # Server API -------------------------------------------------------------------------------
-  
+
+  @doc "Starts a Server GenServer"
   def start_link(opts) do
     id = Keyword.fetch!(opts, :id)
     GenServer.start_link(__MODULE__, opts, name: via(id))
@@ -21,22 +22,27 @@ defmodule Cloud.Server do
 
   defp via(id), do: {:via, Registry, {Server.Registry, id}}
 
+  @doc "Creates a new list on this server"
   def create_list(server_id, list_id, list) do
     GenServer.call(via(server_id), {:create_list, list_id, list}, 10_000)
   end
 
+  @doc "Updates a list using CRDT merge"
   def put(server_id, list_id, list) do
     GenServer.call(via(server_id), {:put, list_id, list}, 10_000)
   end
 
+  @doc "Retrieves a list from storage"
   def get(server_id, list_id) do
     GenServer.call(via(server_id), {:get, list_id}, 5_000)
   end
 
+  @doc "Receives replicated data from another server"
   def replicate(server_id, list_id, shopping_list, from_server) do
     GenServer.cast(via(server_id), {:replicate, list_id, shopping_list, from_server})
   end
 
+  @doc "Returns server statistics"
   def stats(server_id) do
     GenServer.call(via(server_id), :stats, 5_000)
   end

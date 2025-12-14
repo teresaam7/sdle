@@ -7,10 +7,11 @@ defmodule Demo.Helpers do
 
   @cloud_node :"cloud@127.0.0.1"
 
+  @doc "Displays a shopping list with formatted output"
   def display_list_pretty(client_name, list_id) do
     case ClientManager.get_list(list_id) do
       {:ok, list} ->
-        width = 53  
+        width = 53
         IO.puts("\n┌" <> String.duplicate("─", width) <> "┐")
         IO.puts("│ " <> String.pad_trailing("List: #{list.name_lww.value}", width - 2) <> " │")
         IO.puts("│ " <> String.pad_trailing("Client: #{client_name}", width - 2) <> " │")
@@ -45,6 +46,7 @@ defmodule Demo.Helpers do
   end
 
 
+  @doc "Shows summary of system metrics (membership, requests, hints, anti-entropy)"
   def display_system_summary do
     members = try do
       :rpc.call(@cloud_node, Cloud.GossipManager, :get_members, [:server1])
@@ -81,6 +83,7 @@ defmodule Demo.Helpers do
     IO.puts(" Anti-Entropy Syncs: #{ae_stats.total_syncs}, Repaired: #{ae_stats.lists_repaired}")
   end
 
+  @doc "Shows membership view from each server's perspective"
   def display_gossip_membership do
     IO.puts("\n╔═══════════════════════════════════════════════════════════╗")
     IO.puts("║                  GOSSIP MEMBERSHIP                        ║")

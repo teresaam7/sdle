@@ -16,31 +16,39 @@ defmodule Client.Manager do
   ]
 
   # Client API -------------------------------------------------------------------------------
+
+  @doc "Starts the Client Manager GenServer"
   def start_link(opts \\ []) do
     client_id = Keyword.get(opts, :client_id, "client_#{UUID.uuid4()}")
     GenServer.start_link(__MODULE__, [client_id: client_id], name: __MODULE__)
   end
 
+  @doc "Creates a new list locally and queues for sync"
   def create_list(opts \\ []) do
     GenServer.call(__MODULE__, {:create_list, opts}, 10_000)
   end
 
+  @doc "Updates list name locally"
   def update_list_name(list_id, new_name) do
     GenServer.call(__MODULE__, {:update_list_name, list_id, new_name}, 10_000)
   end
 
+  @doc "Adds item to list locally"
   def add_item(list_id, item_name, opts \\ []) do
     GenServer.call(__MODULE__, {:add_item, list_id, item_name, opts}, 10_000)
   end
 
+  @doc "Removes item from list locally"
   def remove_item(list_id, item_id) do
     GenServer.call(__MODULE__, {:remove_item, list_id, item_id}, 10_000)
   end
 
+  @doc "Updates item properties locally"
   def update_item(list_id, item_id, opts \\ []) do
     GenServer.call(__MODULE__, {:update_item, list_id, item_id, opts}, 10_000)
   end
 
+  @doc "Retrieves a list from local storage"
   def get_list(list_id) do
     GenServer.call(__MODULE__, {:get_list, list_id}, 5_000)
   end
@@ -55,20 +63,24 @@ defmodule Client.Manager do
     GenServer.cast(__MODULE__, {:sync_list_to_server, list_id})
   end
 
+  @doc "Enables/disables automatic pulling from server"
   def toggle_auto_pull(enabled) do
     GenServer.call(__MODULE__, {:toggle_auto_pull, enabled}, 5_000)
   end
 
+  @doc "Returns current auto-pull status"
   def get_auto_pull_status do
     GenServer.call(__MODULE__, :get_auto_pull_status, 5_000)
   end
 
+  @doc "Returns all local list IDs with names"
   def show_local_lists do
     GenServer.call(__MODULE__, :show_local_lists, 10_000)
   end
 
 
   # Callbacks -------------------------------------------------------------------------------
+
   @impl true
   def init(opts) do
     client_id = Keyword.fetch!(opts, :client_id)
@@ -357,22 +369,28 @@ defmodule Client.Manager do
 
 
   defp send_list_with_retry(list_id, local_list, attempts \\ 3, excluded_proxies \\ []) do
-    proxy = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [excluded_proxies])
+    proxy_result = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [excluded_proxies])
 
-    if is_nil(proxy) do
-      Logger.warning("[Client] No proxies available (excluded: #{inspect(excluded_proxies)})")
-      {:error, :no_proxies_available}
-    else
-      case send_list_to_server(proxy, list_id, local_list) do
-        :ok -> :ok
+    case proxy_result do
+      {:badrpc, reason} ->
+        Logger.warning("[Client] Cloud node unavailable: #{inspect(reason)}")
+        {:error, :server_unavailable}
 
-        {:error, :proxy_unavailable} when attempts > 1 ->
-          Logger.debug("[Client] Proxy #{proxy} failed, retrying with different proxy (#{attempts - 1} attempts left)")
-          Process.sleep(100)
-          send_list_with_retry(list_id, local_list, attempts - 1, [proxy | excluded_proxies])
+      nil ->
+        Logger.warning("[Client] No proxies available (excluded: #{inspect(excluded_proxies)})")
+        {:error, :no_proxies_available}
 
-        {:error, reason} -> {:error, reason}
-      end
+      proxy ->
+        case send_list_to_server(proxy, list_id, local_list) do
+          :ok -> :ok
+
+          {:error, :proxy_unavailable} when attempts > 1 ->
+            Logger.debug("[Client] Proxy #{proxy} failed, retrying with different proxy (#{attempts - 1} attempts left)")
+            Process.sleep(100)
+            send_list_with_retry(list_id, local_list, attempts - 1, [proxy | excluded_proxies])
+
+          {:error, reason} -> {:error, reason}
+        end
     end
   end
 
@@ -380,6 +398,10 @@ defmodule Client.Manager do
   defp send_list_to_server(proxy, list_id, local_list) do
     try do
       case :rpc.call(@cloud_node, Cloud.Proxy, :get, [proxy, list_id]) do
+        {:badrpc, reason} ->
+          Logger.warning("[Client] Proxy unavailable: #{inspect(reason)}")
+          {:error, :proxy_unavailable}
+
         {:ok, server_list} ->
           new_list = List.merge(local_list, server_list)
           case :rpc.call(@cloud_node, Cloud.Proxy, :put, [proxy, list_id, new_list]) do
@@ -387,7 +409,7 @@ defmodule Client.Manager do
               Logger.debug("[Client] List #{list_id} updated on server")
               :ok
             {:badrpc, reason} ->
-              Logger.warning("[Client] Proxy #{proxy} unavailable: #{inspect(reason)}")
+              Logger.warning("[Client] Proxy unavailable: #{inspect(reason)}")
               {:error, :proxy_unavailable}
             {:error, reason} -> {:error, reason}
           end
@@ -398,10 +420,6 @@ defmodule Client.Manager do
         {:error, {:quorum_not_reached, _, _}} ->
           Logger.debug("CHEGOU AQUII 2 - Quorum failed, creating list")
           create_list_on_server(proxy, list_id, local_list)
-
-        {:badrpc, reason} ->
-          Logger.warning("[Client] Proxy #{proxy} unavailable: #{inspect(reason)}")
-          {:error, :proxy_unavailable}
 
         {:error, reason} ->
           Logger.warning("[Client] Error from proxy #{proxy}: #{inspect(reason)}")

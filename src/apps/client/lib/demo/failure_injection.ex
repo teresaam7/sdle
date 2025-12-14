@@ -9,6 +9,7 @@ defmodule Demo.FailureInjection do
   @cloud_node :"cloud@127.0.0.1"
   @proxies [:proxy1, :proxy2, :proxy3]
 
+  @doc "Returns list of servers currently in the hash ring"
   def get_current_servers do
     case :rpc.call(@cloud_node, Cloud.HashRingManager, :get_servers, []) do
       servers when is_list(servers) -> servers
@@ -16,6 +17,7 @@ defmodule Demo.FailureInjection do
     end
   end
 
+  @doc "Terminates a server process for failure simulation"
   def kill_server(server_id) do
     try do
       result = :rpc.call(@cloud_node, Supervisor, :terminate_child, [Cloud.Supervisor, server_id])
@@ -38,6 +40,7 @@ defmodule Demo.FailureInjection do
     end
   end
 
+  @doc "Restarts a previously killed server"
   def restart_server(server_id) do
     try do
       result = :rpc.call(@cloud_node, Supervisor, :restart_child, [Cloud.Supervisor, server_id])
@@ -67,6 +70,7 @@ defmodule Demo.FailureInjection do
   end
 
 
+  @doc "Terminates a proxy process for failure simulation"
   def kill_proxy(proxy_id) do
     try do
       child_id = case proxy_id do
@@ -95,6 +99,7 @@ defmodule Demo.FailureInjection do
     end
   end
 
+  @doc "Restarts a previously killed proxy"
   def restart_proxy(proxy_id) do
     try do
       child_id = case proxy_id do
@@ -128,6 +133,7 @@ defmodule Demo.FailureInjection do
     end
   end
 
+  @doc "Returns current status of a server (:alive, :dead, :unreachable, :error)"
   def get_server_status(server_id) do
     try do
       case :rpc.call(@cloud_node, Registry, :lookup, [Server.Registry, server_id]) do
@@ -140,6 +146,7 @@ defmodule Demo.FailureInjection do
     end
   end
 
+  @doc "Returns current status of a proxy (:alive, :dead, :unreachable, :error)"
   def get_proxy_status(proxy_id) do
     try do
       case :rpc.call(@cloud_node, Registry, :lookup, [Cloud.Proxy.Registry, proxy_id]) do

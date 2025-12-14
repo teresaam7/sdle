@@ -15,23 +15,28 @@ defmodule Cloud.Replication.ReplicationManager do
 
   # Replication API ---------------------------------------------------------------------------
 
+  @doc "Starts the ReplicationManager GenServer"
   def start_link(opts \\ []) do
     name = Keyword.get(opts, :name, __MODULE__)
     GenServer.start_link(__MODULE__, opts, name: name)
   end
 
+  @doc "Creates a new list on N replicas with W quorum"
   def create_list(server \\ __MODULE__, list_id, list) do
     GenServer.call(server, {:create_list, list_id, list}, 15_000)
   end
 
+  @doc "Updates a list on N replicas with W quorum"
   def put(server \\ __MODULE__, list_id, list) do
     GenServer.call(server, {:put, list_id, list}, 15_000)
   end
 
+  @doc "Reads a list from N replicas with R quorum"
   def get(server \\ __MODULE__, list_id) do
     GenServer.call(server, {:get, list_id}, 10_000)
   end
 
+  @doc "Returns replication configuration"
   def config(server \\ __MODULE__) do
     GenServer.call(server, :config)
   end

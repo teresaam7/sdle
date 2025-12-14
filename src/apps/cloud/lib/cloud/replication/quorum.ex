@@ -10,6 +10,7 @@ defmodule Cloud.Replication.Quorum do
   @read_quorum 2
   @timeout 5_000
 
+  @doc "Writes to N nodes, succeeds if W nodes acknowledge"
   def write(nodes, list_id, list, opts \\ []) do
     w = Keyword.get(opts, :write_quorum, @write_quorum)
     timeout = Keyword.get(opts, :timeout, @timeout)
@@ -51,6 +52,7 @@ defmodule Cloud.Replication.Quorum do
   end
 
 
+  @doc "Reads from N nodes, succeeds if R nodes respond"
   def read(nodes, list_id, opts \\ []) do
     r = Keyword.get(opts, :read_quorum, @read_quorum)
     timeout = Keyword.get(opts, :timeout, @timeout)
@@ -88,7 +90,7 @@ defmodule Cloud.Replication.Quorum do
     end
   end
 
-
+  @doc "Returns current quorum configuration (N, W, R)"
   def config do
     %{
       replication_factor: @replication_factor,

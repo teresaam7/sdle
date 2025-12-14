@@ -13,25 +13,29 @@ defmodule Cloud.Replication.HintedHandoff do
 
   # Hinted Handoff API -----------------------------------------------------------
 
+  @doc "Starts the HintedHandoff GenServer"
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   end
 
+  @doc "Stores a hint for a temporarily unavailable node"
   def store_hint(node, list_id, list) do
     GenServer.cast(__MODULE__, {:store_hint, node, list_id, list})
   end
 
+  @doc "Delivers all stored hints when a node recovers"
   def node_recovered(node) do
     GenServer.cast(__MODULE__, {:node_recovered, node})
   end
 
+  @doc "Returns hint statistics"
   def stats do
     GenServer.call(__MODULE__, :stats)
   end
 
 
   # Callbacks -------------------------------------------------------------------------------
-  
+
   @impl true
   def init(_opts) do
     schedule_retry()
