@@ -243,7 +243,7 @@ defmodule Client.Manager do
             # Push merged back to server
             :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :put, [proxy, list_id, new_list])
 
-            Logger.info("[Client] Synced list #{list_id}")
+            #Logger.info("[Client] Synced list #{list_id}")
             {:reply, {:ok, new_list}, state}
 
           {:error, :not_found} ->
@@ -294,16 +294,16 @@ defmodule Client.Manager do
           {:ok, server_list} ->
             merged_list = List.merge(local_list, server_list)
             Storage.put(new_state.cache, new_state.db, list_id, merged_list)
+
             :rpc.call(@cloud_node, Cloud.Proxy, :put, [proxy, list_id, merged_list])
-            Logger.info("[Client] Force synced list #{list_id} (bidirectional)")
+
             {:reply, {:ok, merged_list}, new_state}
 
           {:error, :not_found} ->
             :rpc.call(@cloud_node, Cloud.Proxy, :create_list, [proxy, list_id, local_list])
             {:reply, {:ok, local_list}, new_state}
 
-          error ->
-            Logger.warning("[Client] Force sync failed: #{inspect(error)}")
+          _error ->
             {:reply, {:error, :sync_failed}, new_state}
         end
 
@@ -328,7 +328,7 @@ defmodule Client.Manager do
   @impl true
   def handle_cast({:sync_list_to_server, list_id}, state) do
     if MapSet.member?(state.list_sync, list_id) do
-      Logger.debug("[Client] Syncing list #{list_id} to server")
+      #Logger.debug("[Client] Syncing list #{list_id} to server")
       new_state = try_sync_list(state, list_id)
       {:noreply, new_state}
     else
@@ -340,7 +340,7 @@ defmodule Client.Manager do
   @impl true
   def handle_info(:periodic_sync, state) do
     if state.auto_pull_enabled and MapSet.size(state.list_sync) > 0 do
-      Logger.debug("[Client] Auto-sync: #{MapSet.size(state.list_sync)} lists pending")
+      #Logger.debug("[Client] Auto-sync: #{MapSet.size(state.list_sync)} lists pending")
 
       Enum.each(state.list_sync, fn list_id ->
         GenServer.cast(self(), {:sync_list_to_server, list_id})
@@ -358,15 +358,8 @@ defmodule Client.Manager do
       all_list_ids = Storage.list_keys(state.db)
 
       if length(all_list_ids) > 0 do
-        Logger.debug("[Client] Auto-pull: Fetching #{length(all_list_ids)} lists from server")
-
         Enum.each(all_list_ids, fn list_id ->
-          spawn(fn ->
-            case sync_list_from_server(list_id) do
-              {:ok, _} -> Logger.debug("[Client] Auto-pulled list #{list_id}")
-              {:error, reason} -> Logger.debug("[Client] Auto-pull failed for #{list_id}: #{inspect(reason)}")
-            end
-          end)
+          spawn(fn -> sync_list_from_server(list_id) end)
         end)
       end
     end
@@ -395,11 +388,9 @@ defmodule Client.Manager do
       {:ok, local_list} ->
         case send_list_with_retry(list_id, local_list) do
           :ok ->
-            Logger.info("[Client] Successfully synced list #{list_id} to server")
             %{state | list_sync: MapSet.delete(state.list_sync, list_id)}
 
-          {:error, reason} ->
-            Logger.warning("[Client] Failed to sync list #{list_id}: #{inspect(reason)}")
+          {:error, _reason} ->
             state
         end
 
@@ -448,10 +439,10 @@ defmodule Client.Manager do
           new_list = List.merge(local_list, server_list)
           case :rpc.call(@cloud_node, Cloud.Proxy, :put, [proxy, list_id, new_list]) do
             {:ok, _} ->
-              Logger.debug("[Client] List #{list_id} updated on server")
+              #Logger.debug("[Client] List #{list_id} updated on server")
               :ok
-            {:badrpc, reason} ->
-              Logger.warning("[Client] Proxy unavailable: #{inspect(reason)}")
+            {:badrpc, _reason} ->
+              #Logger.warning("[Client] Proxy unavailable: #{inspect(reason)}")
               {:error, :proxy_unavailable}
             {:error, reason} -> {:error, reason}
           end
