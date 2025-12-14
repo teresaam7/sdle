@@ -10,30 +10,37 @@ defmodule Cloud.HashRingManager do
   alias Cloud.HashRing
 
 
+  @doc "Starts the HashRingManager GenServer"
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   end
 
+  @doc "Returns the primary node for a list_id"
   def get_primary(list_id) do
     GenServer.call(__MODULE__, {:get_primary, list_id})
   end
 
+  @doc "Returns N preference nodes for a list_id"
   def get_preference_list(list_id, n \\ 3) do
     GenServer.call(__MODULE__, {:get_preference_list, list_id, n})
   end
 
+  @doc "Adds a server to the ring"
   def add_server(server_id) do
     GenServer.call(__MODULE__, {:add_server, server_id})
   end
 
+  @doc "Removes a server from the ring"
   def remove_server(server_id) do
     GenServer.call(__MODULE__, {:remove_server, server_id})
   end
 
+  @doc "Returns ring statistics"
   def stats do
     GenServer.call(__MODULE__, :stats)
   end
 
+  @doc "Returns all servers in the ring"
   def get_servers do
     GenServer.call(__MODULE__, :get_servers)
   end

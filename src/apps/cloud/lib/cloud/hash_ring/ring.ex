@@ -5,43 +5,38 @@ defmodule Cloud.HashRing do
 
   @virtual_nodes 3
 
+  @doc "Creates a new hash ring from a list of servers"
   def new(servers) do
     servers
     |> Enum.flat_map(&create_virtual_nodes/1)
     |> Enum.sort_by(fn {hash, _server} -> hash end)
   end
 
-  defp create_virtual_nodes(server) do
-    for i <- 1..@virtual_nodes do
-      key = "#{server}_#{i}"
-      hash = hash_sha256(key)
-      {hash, server}
-    end
-  end
 
   def hash_sha256(key) when is_binary(key) do
     :crypto.hash(:sha256, key)
     |> Base.encode16(case: :lower)
   end
 
+  @doc "Computes SHA256 hash of a key"
   def hash_sha256(key) do
     key |> to_string() |> hash_sha256()
   end
 
+  @doc "Returns the primary node responsible for a key"
   def get_node(ring, list_id) do
     list_hash = hash_sha256(list_id)
 
-    # find the first node with hash >= list_hash
     case Enum.find(ring, fn {hash, _server} -> hash >= list_hash end) do
       {_hash, server} ->
         server
       nil ->
-        # wrap around to the first node
         {_hash, server} = List.first(ring)
         server
     end
   end
 
+  @doc "Returns N unique nodes for replication"
   def get_preference_list(ring, list_id, n) do
     list_hash = hash_sha256(list_id)
 
@@ -56,6 +51,7 @@ defmodule Cloud.HashRing do
     |> Enum.take(n)
   end
 
+  @doc "Adds a new server and returns affected servers"
   def add_server(ring, new_server) do
     new_nodes = create_virtual_nodes(new_server)
     new_ring = (ring ++ new_nodes) |> Enum.sort_by(fn {hash, _} -> hash end)
@@ -66,6 +62,7 @@ defmodule Cloud.HashRing do
   end
 
 
+  @doc "Removes a server and returns successor nodes for data transfer"
   def remove_server(ring, server_to_remove) do
     new_ring = Enum.reject(ring, fn {_hash, server} -> server == server_to_remove end)
 
@@ -75,12 +72,14 @@ defmodule Cloud.HashRing do
     {new_ring, server_to_remove, successors}
   end
 
+  @doc "Returns unique list of all physical servers"
   def get_servers(ring) do
     ring
     |> Enum.map(fn {_, s} -> s end)
     |> Enum.uniq()
   end
 
+  @doc "Returns ring statistics including distribution"
   def stats(ring) do
     servers = get_servers(ring)
 
@@ -95,6 +94,15 @@ defmodule Cloud.HashRing do
       virtual_nodes_per_server: div(length(ring), length(servers)),
       distribution: distribution
     }
+  end
+
+
+  defp create_virtual_nodes(server) do
+    for i <- 1..@virtual_nodes do
+      key = "#{server}_#{i}"
+      hash = hash_sha256(key)
+      {hash, server}
+    end
   end
 
   defp identify_affected_servers(old_ring, new_nodes) do
