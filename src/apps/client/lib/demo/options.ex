@@ -518,7 +518,7 @@ defmodule Demo.Options do
 
         IO.puts("\n4. Add to hash ring")
         case :rpc.call(@cloud_node, Cloud.HashRingManager, :add_server, [server]) do
-          {:ok, affected_servers} ->
+          {:ok, _affected_servers} ->
             IO.puts(IO.ANSI.green() <> "  ✓ Added to hash ring" <> IO.ANSI.reset())
 
             record_action("Added server #{server} on port #{port}")

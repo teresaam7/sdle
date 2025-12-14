@@ -173,24 +173,26 @@ defmodule Cloud.Server do
 
 
   @impl true
+  def handle_call(:mark_leaving, _from, state) do
+    Logger.info("#{state.id}: Marked as LEAVING (read-only mode)")
+    {:reply, :ok, %{state | status: :leaving}}
+  end
+
+  
+  @impl true
+  def handle_call(:get_all_lists, _from, state) do
+    lists = Storage.get_all(state.db)
+    {:reply, {:ok, lists}, state}
+  end
+
+
+  @impl true
   def handle_cast({:replicate, list_id, shopping_list, from_server}, state) do
     Storage.put(state.cache, state.db, list_id, shopping_list)
 
     source = if from_server == :anti_entropy, do: "anti-entropy", else: from_server
     Logger.info("#{state.id}: REPLICA '#{list_id}' (from #{source})")
     {:noreply, state}
-  end
-
-  @impl true
-  def handle_call(:mark_leaving, _from, state) do
-    Logger.info("#{state.id}: Marked as LEAVING (read-only mode)")
-    {:reply, :ok, %{state | status: :leaving}}
-  end
-
-  @impl true
-  def handle_call(:get_all_lists, _from, state) do
-    lists = Storage.get_all(state.cache, state.db)
-    {:reply, {:ok, lists}, state}
   end
 
 
