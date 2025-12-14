@@ -13,8 +13,8 @@ defmodule ShopListCore.Item do
     :acquired_pn    # PNCounter - contains acquired value
   ]
 
-
-    def new(id, name, quantity, acquired, client_id) do
+  @doc "Creates a new item with CRDT metadata"
+  def new(id, name, quantity, acquired, client_id) do
     acquired_pn = if acquired > 0 do
       PNCounter.new(floor: 0) |> PNCounter.increment(client_id, acquired)
     else
@@ -29,6 +29,7 @@ defmodule ShopListCore.Item do
     }
   end
 
+  @doc "Updates item fields based on provided data"
   def update(item, item_data) do
     item
     |> update_name(item_data)
@@ -36,6 +37,7 @@ defmodule ShopListCore.Item do
     |> update_acquired(item_data)
   end
 
+  @doc "Returns true if quantity equals acquired"
   def checked?(item) do
     PNCounter.value(item.quantity_pn) == PNCounter.value(item.acquired_pn)
   end

@@ -16,7 +16,7 @@ defmodule ShopListCore.List do
     :tombstone     # MapSet of deleted item_ids
   ]
 
-
+  @doc  "Creates a new shopping list"
   def new(id, name, client_id) do
     %__MODULE__{
       id: id,
@@ -26,7 +26,7 @@ defmodule ShopListCore.List do
     }
   end
 
-
+  @doc "Updates the list name with a new LWW timestamp"
   def update_name(list, new_name, client_id) do
     last_timestamp = list.name_lww.timestamp
 
@@ -35,7 +35,7 @@ defmodule ShopListCore.List do
     }
   end
 
-
+  @doc "Adds an item to the list and removes it from tombstone"
   def add_item(list, item_data) do
     item = Item.new(
       item_data.id,
@@ -51,14 +51,14 @@ defmodule ShopListCore.List do
     }
   end
 
-
+  @doc "Marks an item as deleted by adding to tombstone"
   def remove_item(list, item_id) do
     %{list |
       tombstone: MapSet.put(list.tombstone, item_id)
     }
   end
 
-
+  @doc "Updates an existing item in the list"
   def update_item(list, item_id, item_data) do
     case Map.get(list.items, item_id) do
       nil ->
@@ -75,14 +75,14 @@ defmodule ShopListCore.List do
     end
   end
 
-
+  @doc "Returns all items excluding tombstoned ones"
   def get_items(list) do
     list.items
     |> Map.values()
     |> Enum.reject(fn item -> MapSet.member?(list.tombstone, item.id) end)
   end
 
-
+  @doc "Merges two shopping lists using CRDT semantics"
   def merge(list1, list2) do
     merged_name = LWWRegister.merge(list1.name_lww, list2.name_lww)
 
