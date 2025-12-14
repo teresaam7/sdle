@@ -555,59 +555,69 @@ defmodule Demo.Options do
   end
 
   defp remove_server_menu do
-    server_str = IO.gets("\nEnter server name to remove (ex: server5): ") |> String.trim()
-    server = String.to_atom(server_str)
+  server_str = IO.gets("\nEnter server name to remove (ex: server5): ") |> String.trim()
+  server = String.to_atom(server_str)
 
-    IO.puts("\nRemoving #{server} from system...")
+  IO.puts("\n1. Transferring data")
+  case :rpc.call(@cloud_node, Cloud.HashRingManager, :prepare_remove_server, [server]) do
+    {:ok, successors, count} ->
+      IO.puts(IO.ANSI.green() <> "  ✓ Transferred #{count} lists to: #{inspect(successors)}" <> IO.ANSI.reset())
 
-    # Stop anti-entropy
-    ae_id = String.to_atom("ae_#{server}")
-    case :rpc.call(@cloud_node, Supervisor, :terminate_child, [Cloud.Supervisor, ae_id]) do
-      :ok ->
-        IO.puts("  ✓ Anti-entropy stopped")
-        :rpc.call(@cloud_node, Supervisor, :delete_child, [Cloud.Supervisor, ae_id])
-      {:error, :not_found} ->
-        IO.puts("  • Anti-entropy not running")
-      _ -> :ok
-    end
+      IO.puts("\n2. Remove server from hash ring")
+      case :rpc.call(@cloud_node, Cloud.HashRingManager, :remove_server, [server]) do
+        {:ok, _successors} ->
+          IO.puts(IO.ANSI.green() <> "  ✓ Removed from hash ring" <> IO.ANSI.reset())
 
-    # Stop gossip manager
-    gossip_id = String.to_atom("gossip_#{server}")
-    case :rpc.call(@cloud_node, Supervisor, :terminate_child, [Cloud.Supervisor, gossip_id]) do
-      :ok ->
-        IO.puts("  ✓ Gossip manager stopped")
-        :rpc.call(@cloud_node, Supervisor, :delete_child, [Cloud.Supervisor, gossip_id])
-      {:error, :not_found} ->
-        IO.puts("  • Gossip manager not running")
-      _ -> :ok
-    end
+          # Step 3: Stop anti-entropy
+          IO.puts("\n3. Stopping processes")
+          ae_id = String.to_atom("ae_#{server}")
+          case :rpc.call(@cloud_node, Supervisor, :terminate_child, [Cloud.Supervisor, ae_id]) do
+            :ok ->
+              IO.puts("  ✓ Anti-entropy stopped")
+              :rpc.call(@cloud_node, Supervisor, :delete_child, [Cloud.Supervisor, ae_id])
+            {:error, :not_found} ->
+              IO.puts("  • Anti-entropy not running")
+            _ -> :ok
+          end
 
-    # Stop server process
-    case :rpc.call(@cloud_node, Supervisor, :terminate_child, [Cloud.Supervisor, server]) do
-      :ok ->
-        IO.puts("  ✓ Server process stopped")
-        :rpc.call(@cloud_node, Supervisor, :delete_child, [Cloud.Supervisor, server])
-      {:error, :not_found} ->
-        IO.puts("  • Server process not running")
-      _ -> :ok
-    end
+          gossip_id = String.to_atom("gossip_#{server}")
+          case :rpc.call(@cloud_node, Supervisor, :terminate_child, [Cloud.Supervisor, gossip_id]) do
+            :ok ->
+              IO.puts("  ✓ Gossip manager stopped")
+              :rpc.call(@cloud_node, Supervisor, :delete_child, [Cloud.Supervisor, gossip_id])
+            {:error, :not_found} ->
+              IO.puts("  • Gossip manager not running")
+            _ -> :ok
+          end
 
-    # Remove from hash ring
-    case :rpc.call(@cloud_node, Cloud.HashRingManager, :remove_server, [server]) do
-      {:ok, successors} ->
-        record_action("Removed server #{server}")
-        IO.puts("  ✓ Removed from hash ring")
-        IO.puts(IO.ANSI.green() <> "\n✓ Server #{server} completely removed" <> IO.ANSI.reset())
-        IO.puts("  • Data transferred to: #{inspect(successors)}")
-      {:error, reason} ->
-        IO.puts(IO.ANSI.red() <> "\n✗ Failed to remove from hash ring: #{inspect(reason)}" <> IO.ANSI.reset())
-      other ->
-        IO.puts(IO.ANSI.red() <> "\n✗ Unexpected response: #{inspect(other)}" <> IO.ANSI.reset())
-    end
+          case :rpc.call(@cloud_node, Supervisor, :terminate_child, [Cloud.Supervisor, server]) do
+            :ok ->
+              IO.puts("  ✓ Server process stopped")
+              :rpc.call(@cloud_node, Supervisor, :delete_child, [Cloud.Supervisor, server])
+            {:error, :not_found} ->
+              IO.puts("  • Server process not running")
+            _ -> :ok
+          end
 
-    IO.gets("\nPress Enter to continue...")
-    manage_servers_menu()
+          record_action("Removed server #{server}")
+          IO.puts(IO.ANSI.green() <> "\nServer #{server} completely removed!" <> IO.ANSI.reset())
+          IO.puts("   Data safely transferred to: #{inspect(successors)}")
+
+        {:error, reason} ->
+          IO.puts(IO.ANSI.red() <> "\n✗ Failed to remove from hash ring: #{inspect(reason)}" <> IO.ANSI.reset())
+      end
+
+    {:error, reason} ->
+      IO.puts(IO.ANSI.red() <> "\n✗ Failed to prepare server removal: #{inspect(reason)}" <> IO.ANSI.reset())
+      IO.puts("   Server will NOT be removed to prevent data loss.")
+
+    other ->
+      IO.puts(IO.ANSI.red() <> "\n✗ Unexpected response: #{inspect(other)}" <> IO.ANSI.reset())
   end
+
+  IO.gets("Press Enter to continue...")
+  manage_servers_menu()
+end
 
   defp view_current_servers do
     IO.puts("\nConsulting current servers in hash ring...")
