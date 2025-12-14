@@ -10,6 +10,7 @@ defmodule Demo.Options do
   @proxies [:proxy1, :proxy2, :proxy3]
   use Agent
 
+  @doc "Returns list of servers currently in the hash ring"
   def get_current_servers do
     case :rpc.call(@cloud_node, Cloud.HashRingManager, :get_servers, []) do
       servers when is_list(servers) -> servers
@@ -17,6 +18,7 @@ defmodule Demo.Options do
     end
   end
 
+  @doc "Starts the Options state tracking agent"
   def start_link(_opts \\ []) do
     Agent.start_link(fn -> %{
       killed_servers: [],
@@ -25,6 +27,7 @@ defmodule Demo.Options do
     } end, name: __MODULE__)
   end
 
+  @doc "Returns current state of killed servers, proxies, and recent actions"
   def get_state do
     try do
       Agent.get(__MODULE__, & &1)
@@ -35,6 +38,7 @@ defmodule Demo.Options do
     end
   end
 
+  @doc "Records that a server was killed"
   def record_kill_server(server) do
     ensure_started()
     Agent.update(__MODULE__, fn state ->
@@ -45,6 +49,7 @@ defmodule Demo.Options do
     end)
   end
 
+  @doc "Records that a server was revived"
   def record_revive_server(server) do
     ensure_started()
     Agent.update(__MODULE__, fn state ->
@@ -55,6 +60,7 @@ defmodule Demo.Options do
     end)
   end
 
+  @doc "Records that a proxy was killed"
   def record_kill_proxy(proxy) do
     ensure_started()
     Agent.update(__MODULE__, fn state ->
@@ -65,6 +71,7 @@ defmodule Demo.Options do
     end)
   end
 
+  @doc "Records that a proxy was revived"
   def record_revive_proxy(proxy) do
     ensure_started()
     Agent.update(__MODULE__, fn state ->
@@ -75,6 +82,7 @@ defmodule Demo.Options do
     end)
   end
 
+  @doc "Records a system action to recent history"
   def record_action(action) do
     ensure_started()
     Agent.update(__MODULE__, fn state ->
@@ -86,6 +94,7 @@ defmodule Demo.Options do
     [new_action | actions] |> Enum.take(5)
   end
 
+  @doc "Clears all tracked state (killed components and actions)"
   def clear_all do
     ensure_started()
     Agent.update(__MODULE__, fn _ ->
@@ -100,6 +109,7 @@ defmodule Demo.Options do
     end
   end
 
+  @doc "Shows banner with active system modifications"
   def display_status_banner do
     state = get_state()
 
@@ -127,10 +137,9 @@ defmodule Demo.Options do
     end
   end
 
-  # ============================================================================
-  # MAIN MENU
-  # ============================================================================
+  # Main Menu -----------------------------------------------------------
 
+  @doc "Main options menu for system control"
   def menu do
     display_status_banner()
     Menus.display_options_menu()
@@ -150,11 +159,7 @@ defmodule Demo.Options do
     end
   end
 
-
-
-  # ============================================================================
-  # FAILURE CONTROLS
-  # ============================================================================
+  # Failure Control -----------------------------------------------------------
 
   defp failure_controls do
     display_status_banner()
@@ -297,9 +302,7 @@ defmodule Demo.Options do
     failure_controls()
   end
 
-  # ============================================================================
-  # ANTI-ENTROPY CONTROLS
-  # ============================================================================
+  # Anti-Entropy Controls -----------------------------------------------------------
 
   defp anti_entropy_controls do
     display_status_banner()
@@ -377,9 +380,7 @@ defmodule Demo.Options do
     anti_entropy_controls()
   end
 
-  # ============================================================================
-  # RESTORE ALL
-  # ============================================================================
+  # Restore All -----------------------------------------------------------
 
   defp clear_all_and_restore do
     servers = get_current_servers()
@@ -438,9 +439,7 @@ defmodule Demo.Options do
     end
   end
 
-  # ============================================================================
-  # MANAGE SERVERS
-  # ============================================================================
+  # Manage Servers -----------------------------------------------------------
 
   defp manage_servers_menu do
     display_status_banner()
