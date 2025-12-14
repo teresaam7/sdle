@@ -10,7 +10,6 @@ defmodule Demo.ClientOps do
   Main menu for client operations.
   """
 
-  @doc "Main menu for client operations"
   def menu(client_id) do
     show_menu(client_id)
   end
