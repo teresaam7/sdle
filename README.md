@@ -1,6 +1,6 @@
-# SDLE Second Assignment
+# SDLE Assignment
 
-SDLE Second Assignment of group T06G07.
+SDLE Assignment of group T06G07.
 
 Group members:
 

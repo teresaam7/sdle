@@ -94,7 +94,7 @@ defmodule Demo.ClientOps do
       show_menu(client_id)
     else
       IO.puts("\nFetching list from servers...")
-      case ClientManager.sync_list(list_id) do
+      case ClientManager.sync_list_from_server(list_id) do
         {:ok, _} ->
           IO.puts("✓ List fetched successfully")
           IO.gets("\nPress Enter to continue...")
@@ -217,6 +217,10 @@ defmodule Demo.ClientOps do
             IO.puts("☠ Item '#{item_id}' already deleted")
 
           true ->
+            item = list.items[item_id]
+            current_qty = ShopListCore.PNCounter.value(item.quantity_pn)
+            current_acq = ShopListCore.PNCounter.value(item.acquired_pn)
+
             IO.puts("\nUpdate options:")
             IO.puts("  1. Increment quantity")
             IO.puts("  2. Decrement quantity")
@@ -235,12 +239,30 @@ defmodule Demo.ClientOps do
             "2" ->
               amount_str = IO.gets("Amount: ") |> String.trim()
               {amount, _} = Integer.parse(amount_str)
-              [decremented_quantity: amount, client_id: client_id]
+              new_qty = current_qty - amount
+
+              if new_qty < current_acq do
+                IO.puts("⚠ Quantity (#{new_qty}) would be less than acquired (#{current_acq})")
+                IO.puts("   Adjusting acquired to match new quantity")
+                [decremented_quantity: amount,
+                 decremented_acquired: current_acq - new_qty,
+                 client_id: client_id]
+              else
+                [decremented_quantity: amount, client_id: client_id]
+              end
 
             "3" ->
               amount_str = IO.gets("Amount: ") |> String.trim()
               {amount, _} = Integer.parse(amount_str)
-              [incremented_acquired: amount, client_id: client_id]
+              new_acq = current_acq + amount
+
+              if new_acq > current_qty do
+                IO.puts("✗ Cannot acquire more than available quantity.")
+                IO.puts("   Current: #{current_acq}/#{current_qty}, Trying to add: #{amount}")
+                []
+              else
+                [incremented_acquired: amount, client_id: client_id]
+              end
 
             "4" ->
               amount_str = IO.gets("Amount: ") |> String.trim()

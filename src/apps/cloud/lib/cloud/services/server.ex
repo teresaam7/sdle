@@ -70,6 +70,9 @@ defmodule Cloud.Server do
       status: :active
     }
 
+    # Load from disk
+    Storage.load_all(state.cache, state.db)
+
     Logger.info("Server #{id} started at port #{port}")
     {:ok, state}
   end
