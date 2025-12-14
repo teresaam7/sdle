@@ -16,31 +16,39 @@ defmodule Client.Manager do
   ]
 
   # Client API -------------------------------------------------------------------------------
+
+  @doc "Starts the Client Manager GenServer"
   def start_link(opts \\ []) do
     client_id = Keyword.get(opts, :client_id, "client_#{UUID.uuid4()}")
     GenServer.start_link(__MODULE__, [client_id: client_id], name: __MODULE__)
   end
 
+  @doc "Creates a new list locally and queues for sync"
   def create_list(opts \\ []) do
     GenServer.call(__MODULE__, {:create_list, opts}, 10_000)
   end
 
+  @doc "Updates list name locally"
   def update_list_name(list_id, new_name) do
     GenServer.call(__MODULE__, {:update_list_name, list_id, new_name}, 10_000)
   end
 
+  @doc "Adds item to list locally"
   def add_item(list_id, item_name, opts \\ []) do
     GenServer.call(__MODULE__, {:add_item, list_id, item_name, opts}, 10_000)
   end
 
+  @doc "Removes item from list locally"
   def remove_item(list_id, item_id) do
     GenServer.call(__MODULE__, {:remove_item, list_id, item_id}, 10_000)
   end
 
+  @doc "Updates item properties locally"
   def update_item(list_id, item_id, opts \\ []) do
     GenServer.call(__MODULE__, {:update_item, list_id, item_id, opts}, 10_000)
   end
 
+  @doc "Retrieves a list from local storage"
   def get_list(list_id) do
     GenServer.call(__MODULE__, {:get_list, list_id}, 5_000)
   end
@@ -55,20 +63,24 @@ defmodule Client.Manager do
     GenServer.cast(__MODULE__, {:sync_list_to_server, list_id})
   end
 
+  @doc "Enables/disables automatic pulling from server"
   def toggle_auto_pull(enabled) do
     GenServer.call(__MODULE__, {:toggle_auto_pull, enabled}, 5_000)
   end
 
+  @doc "Returns current auto-pull status"
   def get_auto_pull_status do
     GenServer.call(__MODULE__, :get_auto_pull_status, 5_000)
   end
 
+  @doc "Returns all local list IDs with names"
   def show_local_lists do
     GenServer.call(__MODULE__, :show_local_lists, 10_000)
   end
 
 
   # Callbacks -------------------------------------------------------------------------------
+
   @impl true
   def init(opts) do
     client_id = Keyword.fetch!(opts, :client_id)

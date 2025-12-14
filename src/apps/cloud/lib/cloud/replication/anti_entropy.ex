@@ -29,6 +29,8 @@ defmodule Cloud.Replication.AntiEntropy do
     GenServer.start_link(__MODULE__, opts, name: via(node_id))
   end
 
+  defp via(node_id), do: {:via, Registry, {Cloud.Registry, {:anti_entropy, node_id}}}
+
   @doc "Returns anti-entropy statistics"
   def stats(node_id) do
     GenServer.call(via(node_id), :stats)
@@ -78,8 +80,6 @@ defmodule Cloud.Replication.AntiEntropy do
     schedule_sync()
     {:noreply, new_state}
   end
-
-  defp via(node_id), do: {:via, Registry, {Cloud.Registry, {:anti_entropy, node_id}}}
 
   defp perform_sync(state) do
     start_time = System.monotonic_time(:millisecond)

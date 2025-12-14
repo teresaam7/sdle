@@ -26,6 +26,8 @@ defmodule Cloud.GossipManager do
     GenServer.start_link(__MODULE__, opts, name: via(node_id))
   end
 
+  defp via(node_id), do: {:via, Registry, {Cloud.Registry, {:gossip_manager, node_id}}}
+
   @doc "Returns current membership list"
   def get_members(node_id) do
     GenServer.call(via(node_id), :get_members)
@@ -167,8 +169,6 @@ defmodule Cloud.GossipManager do
     schedule_failure_check(state.failure_timeout)
     {:noreply, state}
   end
-
-  defp via(node_id), do: {:via, Registry, {Cloud.Registry, {:gossip_manager, node_id}}}
 
   defp add_member_and_notify(state, new_node) do
     new_membership = Membership.add_member(
