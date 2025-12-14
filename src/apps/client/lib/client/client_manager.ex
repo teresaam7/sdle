@@ -357,22 +357,28 @@ defmodule Client.Manager do
 
 
   defp send_list_with_retry(list_id, local_list, attempts \\ 3, excluded_proxies \\ []) do
-    proxy = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [excluded_proxies])
+    proxy_result = :rpc.call(@cloud_node, Cloud.Proxy.Supervisor, :random_proxy, [excluded_proxies])
 
-    if is_nil(proxy) do
-      Logger.warning("[Client] No proxies available (excluded: #{inspect(excluded_proxies)})")
-      {:error, :no_proxies_available}
-    else
-      case send_list_to_server(proxy, list_id, local_list) do
-        :ok -> :ok
+    case proxy_result do
+      {:badrpc, reason} ->
+        Logger.warning("[Client] Cloud node unavailable: #{inspect(reason)}")
+        {:error, :server_unavailable}
 
-        {:error, :proxy_unavailable} when attempts > 1 ->
-          Logger.debug("[Client] Proxy #{proxy} failed, retrying with different proxy (#{attempts - 1} attempts left)")
-          Process.sleep(100)
-          send_list_with_retry(list_id, local_list, attempts - 1, [proxy | excluded_proxies])
+      nil ->
+        Logger.warning("[Client] No proxies available (excluded: #{inspect(excluded_proxies)})")
+        {:error, :no_proxies_available}
 
-        {:error, reason} -> {:error, reason}
-      end
+      proxy ->
+        case send_list_to_server(proxy, list_id, local_list) do
+          :ok -> :ok
+
+          {:error, :proxy_unavailable} when attempts > 1 ->
+            Logger.debug("[Client] Proxy #{proxy} failed, retrying with different proxy (#{attempts - 1} attempts left)")
+            Process.sleep(100)
+            send_list_with_retry(list_id, local_list, attempts - 1, [proxy | excluded_proxies])
+
+          {:error, reason} -> {:error, reason}
+        end
     end
   end
 
@@ -380,6 +386,10 @@ defmodule Client.Manager do
   defp send_list_to_server(proxy, list_id, local_list) do
     try do
       case :rpc.call(@cloud_node, Cloud.Proxy, :get, [proxy, list_id]) do
+        {:badrpc, reason} ->
+          Logger.warning("[Client] Proxy unavailable: #{inspect(reason)}")
+          {:error, :proxy_unavailable}
+
         {:ok, server_list} ->
           new_list = List.merge(local_list, server_list)
           case :rpc.call(@cloud_node, Cloud.Proxy, :put, [proxy, list_id, new_list]) do
@@ -387,7 +397,7 @@ defmodule Client.Manager do
               Logger.debug("[Client] List #{list_id} updated on server")
               :ok
             {:badrpc, reason} ->
-              Logger.warning("[Client] Proxy #{proxy} unavailable: #{inspect(reason)}")
+              Logger.warning("[Client] Proxy unavailable: #{inspect(reason)}")
               {:error, :proxy_unavailable}
             {:error, reason} -> {:error, reason}
           end
@@ -398,10 +408,6 @@ defmodule Client.Manager do
         {:error, {:quorum_not_reached, _, _}} ->
           Logger.debug("CHEGOU AQUII 2 - Quorum failed, creating list")
           create_list_on_server(proxy, list_id, local_list)
-
-        {:badrpc, reason} ->
-          Logger.warning("[Client] Proxy #{proxy} unavailable: #{inspect(reason)}")
-          {:error, :proxy_unavailable}
 
         {:error, reason} ->
           Logger.warning("[Client] Error from proxy #{proxy}: #{inspect(reason)}")
