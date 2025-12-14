@@ -95,7 +95,7 @@ defmodule Demo.ClientOps do
       show_menu(client_id)
     else
       IO.puts("\nFetching list from servers...")
-      case ClientManager.sync_list(list_id) do
+      case ClientManager.sync_list_from_server(list_id) do
         {:ok, _} ->
           IO.puts("✓ List fetched successfully")
           IO.gets("\nPress Enter to continue...")

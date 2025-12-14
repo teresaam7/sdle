@@ -85,19 +85,6 @@ defmodule ShopListCore.Storage do
   end
 
 
-  @doc "Delete all all lists from disk"
-  def clear_all(db) do
-    db
-    |> CubDB.select()
-    |> Enum.each(fn {key, _value} ->
-      CubDB.delete(db, key)
-    end)
-
-    Logger.info("[Storage] Cleared all entries from DB")
-    :ok
-  end
-
-
   @doc "Returns all list IDs with their names"
   def list_ids_with_names(db) do
     CubDB.select(db)
